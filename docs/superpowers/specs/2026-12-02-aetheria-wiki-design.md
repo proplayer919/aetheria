@@ -5,9 +5,9 @@ Status: awaiting approval
 
 ## Intent
 
-Turn Aetheria from an interactive universe explorer into a Wikipedia-style reference work built from the same procedural generation. Every generated thing gets a readable, linked article: sectors, galaxies, clusters, regions, star systems, stars, planets, moons, biomes, settlements, buildings, races, cultures, languages, geological features, rocks, minerals, species, and industries. Articles carry infoboxes, sections, static figures, cross-links, categories, references, search, and a main page. A small settings page changes or randomises the universe seed. There is no interactive exploration: no pannable canvas, no zoomable maps, no explorer shell.
+Turn Aetheria from an interactive universe explorer into a Wikipedia-style reference work built from the same procedural generation. Every generated thing gets a readable, linked article: sectors, galaxies, clusters, regions, star systems, stars, planets, moons, biomes, settlements, buildings, races, cultures, languages, geological features, rocks, minerals, species, and industries. Named concepts also get articles: galaxy morphologies, spectral classes, planet types, atmosphere gases, biome kinds, rock classes, crystal systems, governments, ethos, body plans, roles, and language features. Articles carry infoboxes, sections, static figures, cross-links, categories, references, search, and a main page. A small settings page changes or randomises the universe seed. There is no interactive exploration: no pannable canvas, no zoomable maps, no explorer shell.
 
-The wiki is an encyclopedia about an infinite universe. Articles are generated on demand, deterministically, from the entity's canonical identity. Any reachable galaxy has a page, even if nobody has visited it before. Everything generated is an article.
+The wiki is an encyclopedia about an infinite universe. Articles are generated on demand, deterministically, from the entity's canonical identity. Any reachable galaxy has a page, even if nobody has visited it before. Everything generated is an article. Types and classes are articles too. Categories exist alongside articles for browsing lists, not as replacements for pages.
 
 ## Goals
 
@@ -116,6 +116,7 @@ No Wikipedia name or logo. Branding is Aetheria. The visual language is the refe
   - culture: `.../culture/{cultureId}`
   - language: `.../lang/{cultureId}`
   - industry: `.../industry/{industrySlug}`
+- `/wiki/concept/{kind}/{slug}` — global concept articles: morphologies, spectral classes, planet types, atmosphere gases, biome kinds, rock classes, crystal systems, lusters, governments, ethos, body plans, symmetries, respiration modes, sensory modes, vocal tracts, word orders, plural strategies, roles, urban plans, building shapes, and industry types. Concept articles are shared across universe seeds.
 - `/wiki/{universeSeed}/category/{scope}/{categoryId}` — category listings. `scope` is `gazetteer` for galaxy-wide categories, or a galaxy path for entities inside that galaxy.
 - `/search?q=...` — search results for the current universe seed.
 - `/random` — redirects to a random article in the current universe, weighted toward galaxies.
@@ -132,6 +133,7 @@ The universe seed in the URL is authoritative for that page. The settings page c
 A new `src/wiki/` layer sits on top of the generators:
 
 - `entities.ts` — discriminated union of wiki entity types, stable IDs, parent/child relationships, title and category builders.
+- `concepts.ts` — registry of global concept articles derived from generator constant arrays and string enums: morphologies, spectral classes, planet types, gases, biome kinds, rock classes, crystal systems, lusters, governments, ethos, physiology traits, language features, roles, urban plans, building shapes, and industry types.
 - `resolve.ts` — parses a path, generates only what is needed, returns a resolved entity with parent links, child links, and related entities.
 - `cache.ts` — bounded LRU around galaxy details and resolved articles. Existing galaxy cache stays, but must not grow without limit.
 - `gazetteer.ts` — builds a searchable index of galaxies in sectors `-50..49` on both axes for the active universe seed. Names, seed, sector, index, morphology, radius, age, and canonical path. Built once in a Web Worker on first search or browse after a seed change, not at startup.
@@ -149,12 +151,13 @@ Resolution rules:
 - Clusters are galaxy child entities. `clusterIndex` is the index in the galaxy's `clusters` array.
 - Regions are galaxy child entities derived from `StarSystem.region`. A region article lists every system in that galaxy with that region name. `regionSlug` is the slugified region name.
 - Industries are galaxy child entities derived from controlled mineral resource, world type, settlement role, and culture ethos data. An industry article lists cultures, settlements, and minerals connected to it. `industrySlug` is the slugified industry name. They are derived views, not new generator fields.
+- Concept articles resolve from `concepts.ts` by kind and slug. They are universe-independent. Their "occurrences" section queries the active universe or the current galaxy context for instances; if opened outside a seed context, they show the default universe and a seed selector hint.
 - Missing or invalid IDs render a Wikipedia-style "no article" page with a link back to the nearest valid parent.
 - Every generated link is validated against the parent data before rendering. No dead links.
 
 ### Article content
 
-Each entity type gets its own article builder under `src/wiki/content/`. A builder returns:
+Each entity type and concept kind gets its own article builder under `src/wiki/content/`. A builder returns:
 
 - title and subtitle
 - lead paragraphs
@@ -172,29 +175,33 @@ Variation: each article type has several lead structures, multiple sentence bank
 
 Voice: neutral, factual, third person, past or present tense as appropriate. Specific numbers and names from the generated data. No marketing language.
 
+Concept articles use a different structure: definition, occurrence in the active universe, list of instances, related concepts, and categories. A concept like "Gas Giant" is a real article with a generated explanation and links to every gas giant in the current universe and gazetteer. A category like "Planets by type" lists those same articles for browsing.
+
 References are generated editorial artifacts, consistent per entity: survey name, year, volume, and a short claim. They are not links to external sites.
 
 Cross-linking rules. Everything generated is an article:
 
 - Sector links to its galaxy list and nearby sectors.
-- Galaxy links to its sector, clusters, regions, races, cultures, systems, and notable planets.
-- Cluster links to its galaxy, nearby systems, and the systems inside its radius.
+- Galaxy links to its sector, morphology, clusters, regions, races, cultures, systems, and notable planets.
+- Cluster links to its galaxy, cluster type, nearby systems, and the systems inside its radius.
 - Region links to its galaxy, systems in that region, cultures present there, and industries active there.
 - System links to its galaxy, region, stars, planets, culture, and race.
 - Star links to its system, planets, and spectral class.
-- Planet links to system, star, region, moons, biomes, settlements, geology, minerals, rocks, species, and the controlling culture/race.
+- Planet links to system, star, type, region, atmosphere gases, moons, biomes, biome kinds, settlements, geology, minerals, rocks, species, and the controlling culture/race.
 - Moon links to its planet and system.
-- Biome links to its planet, settlements, species, and mineral pins.
-- Race links to home system, home planet, cultures, proto-language, and systems.
-- Culture links to race, language, controlled systems, government, ethos, and industries.
-- Language links to culture, race, dialects, lexicon, phonology, and speakers. A race's proto-language is the same article as the language of its ancestral culture: `/lang/{ancestralCultureId}`. Race and descendant-culture pages link to that one article.
-- Geology links to its planet, rocks, and minerals.
-- Rock links to its planet, geology, and related industries.
-- Mineral links to its planet, geology, rock context, and industries that extract or use it.
-- Species links to planet, biome, trophic level, related species, and industries that exploit it.
-- Settlement links to planet, biome, region, culture, buildings, mineral resources, and industries.
-- Building links to settlement, planet, culture, role, and any industry it serves.
-- Industry links to its galaxy, the cultures and settlements involved, the minerals and species it uses, and the worlds where it operates.
+- Biome links to its planet, biome kind, settlements, species, and mineral pins.
+- Race links to home system, home planet, body plan, symmetry, respiration, senses, vocal tract, cultures, proto-language, and systems.
+- Culture links to race, language, government, ethos, controlled systems, industries, and systems.
+- Language links to culture, race, word order, plural strategy, dialects, lexicon, phonology, and speakers. A race's proto-language is the same article as the language of its ancestral culture: `/lang/{ancestralCultureId}`. Race and descendant-culture pages link to that one article.
+- Geology links to its planet, crust regime, tectonic state, rocks, and minerals.
+- Rock links to its planet, geology, rock class, and related industries.
+- Mineral links to its planet, geology, crystal system, luster, rock context, and industries that extract or use it.
+- Species links to planet, biome, trophic level, role, related species, and industries that exploit it.
+- Settlement links to planet, biome, region, culture, role, urban plan, buildings, mineral resources, and industries.
+- Building links to settlement, planet, culture, role, shape, and any industry it serves.
+- Industry links to its galaxy, industry type, the cultures and settlements involved, the minerals and species it uses, and the worlds where it operates.
+- Concept articles link to every instance in the active universe, the related concepts, and their categories.
+- Categories list articles. Every category also links back to the concept or entity type it describes.
 
 ### Figures
 
@@ -275,7 +282,7 @@ Categories are generated from existing fields:
 - Settlements by role, urban plan, population band.
 - Industries by resource, scale, and culture.
 
-Category pages are scoped. `gazetteer` categories list galaxies only, using the finite index. Categories for clusters, regions, systems, planets, races, cultures, languages, minerals, species, settlements, and industries live inside a galaxy scope and list entities from that galaxy. They are navigation aids, not exhaustive indexes of infinity. `/special/all-pages` browses only the gazetteer's galaxies, grouped by sector and morphology; it does not enumerate every child entity.
+Category pages are scoped. `gazetteer` categories list galaxies only, using the finite index. Categories for clusters, regions, systems, planets, races, cultures, languages, minerals, species, settlements, and industries live inside a galaxy scope and list entities from that galaxy. Concept categories are global and list both concept articles and instances. They are navigation aids, not exhaustive indexes of infinity. `/special/all-pages` browses only the gazetteer's galaxies, grouped by sector and morphology; it does not enumerate every child entity.
 
 ### Performance
 
@@ -310,9 +317,10 @@ Generation modules and renderers stay. `ExplorerState` remains as the renderer i
 
 ### Testing
 
-- Unit tests for ID and path round-trips across every entity type, including clusters, regions, and industries.
+- Unit tests for ID and path round-trips across every entity type, including clusters, regions, industries, and concept articles.
 - Unit tests that resolving the same path twice yields identical data and prose.
 - Unit tests that different entities produce different lead text.
+- Unit tests that every generated concept value has a registered concept article.
 - Unit tests for seed/coordinate search parsing and gazetteer lookup.
 - Unit tests that settings persist a seed, reject invalid seeds, and randomise deterministically from its source.
 - Unit tests that old universe-seed links still resolve after the active seed changes.
@@ -329,6 +337,7 @@ Generation modules and renderers stay. `ExplorerState` remains as the renderer i
 - Canonical ID-based URLs carrying the universe seed; readable titles on the page.
 - Universe seed configurable from Settings; default `42077`; persisted locally.
 - Every generated entity has an article, including clusters, regions, and derived industries.
+- Every named type or class has a global concept article. Categories coexist with articles for browsing.
 - 100×100 sector gazetteer for name search, per universe seed.
 - Local visited-page index across seeds.
 - No server, database, editing, or accounts.
@@ -336,7 +345,8 @@ Generation modules and renderers stay. `ExplorerState` remains as the renderer i
 
 ## Left to the builder
 
-- Exact template copy and sentence banks for each entity type.
+- Exact template copy and sentence banks for each entity type and concept kind.
+- The complete concept registry: which named values become concepts and how they are grouped.
 - Exact rules for deriving industry names, membership, and categories from existing mineral, settlement, culture, and ecology fields.
 - Region slug collision handling within a galaxy.
 - Exact figure composition and which existing renderer to adapt for each type.
