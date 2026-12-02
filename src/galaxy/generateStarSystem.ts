@@ -1,7 +1,7 @@
 import { hashSeed, pick, randFloat, randInt, randRange } from "../lib/prng";
 import { generatePlanet } from "../planet/generatePlanet";
+import { habitableZoneAu, meanMultiplicity, multiplicityProbabilities, sampleStar, snowLineAu } from "../physics/stars";
 import type { Culture, Star, StarSystem } from "../types";
-import { SPECTRAL_CLASSES, pickSpectralClass } from "./catalog";
 
 export function generateStarSystem(
   sysId: number,
@@ -14,30 +14,44 @@ export function generateStarSystem(
   forceHomeworld = false,
 ): StarSystem {
   const lang = culture ? culture.language : null;
+  const systemAgeGyr = +(region === "Galactic Bulge" ? randRange(sSeed, 11, 8.5, 12.6) : randRange(sSeed, 11, 1.4, 9.2)).toFixed(2);
+  const multProbs = multiplicityProbabilities(
+    meanMultiplicity({
+      morphology: region === "Spheroid Halo" ? "Elliptical" : "Spiral",
+      ageGyr: systemAgeGyr,
+      metallicity,
+    }),
+  );
   const multRoll = randFloat(sSeed, 10);
-  const starCount = multRoll < 0.56 ? 1 : multRoll < 0.89 ? 2 : 3;
+  const starCount = multRoll < multProbs.single ? 1 : multRoll < multProbs.single + multProbs.binary ? 2 : 3;
   const stars: Star[] = [];
   let totalLum = 0;
   let totalMass = 0;
 
   for (let i = 0; i < starCount; i++) {
     const stSeed = hashSeed(sSeed, 20 + i);
-    const spec = forceHomeworld && i === 0 ? SPECTRAL_CLASSES[4] : pickSpectralClass(stSeed);
-    const mass = +randRange(stSeed, 2, spec.massMin, spec.massMax).toFixed(2);
-    const lum = +Math.pow(mass, 3.3).toFixed(3);
-    const radiusSolar = +Math.pow(mass, 0.78).toFixed(2);
+    const sampled = sampleStar(stSeed, metallicity, systemAgeGyr, forceHomeworld && i === 0 ? 1 : undefined);
+    const mass = +sampled.massSolar.toFixed(3);
+    const lum = +sampled.lumSolar.toFixed(5);
+    const radiusSolar = +sampled.radiusSolar.toFixed(3);
 
     stars.push({
       index: i,
-      spectral: spec.code,
-      tempK: spec.temp,
-      color: spec.color,
+      spectral: sampled.spectral,
+      tempK: Math.round(sampled.tempK),
+      color: sampled.color,
       massSolar: mass,
       lumSolar: lum,
       radiusSolar,
       orbitRadiusPx: i === 0 ? (starCount > 1 ? 11 : 0) : i === 1 ? 20 : 38,
       orbitSpeed: i === 0 ? 0.8 : i === 1 ? 0.8 : 0.35,
       phase: randRange(stSeed, 3, 0, Math.PI * 2),
+      objectClass: "main-sequence",
+      initialMassSolar: sampled.massSolar,
+      metallicity,
+      luminosityClass: sampled.luminosityClass,
+      surfaceGravity: +sampled.surfaceGravity.toFixed(2),
+      evolutionStage: systemAgeGyr > 8 ? "mature" : "main-sequence",
     });
     totalLum += lum;
     totalMass += mass;
@@ -45,15 +59,15 @@ export function generateStarSystem(
 
   const primaryStar = stars[0];
 
-  const systemAgeGyr = +(region === "Galactic Bulge" ? randRange(sSeed, 11, 8.5, 12.6) : randRange(sSeed, 11, 1.4, 9.2)).toFixed(2);
-
   const sysName = lang
     ? lang.compound("star", pick(["bright", "ancient", "sacred", "deep", "sky"], sSeed, 12), 12)
     : `SYS-${(sSeed % 89999) + 10000}`;
 
-  const frostLineAu = +(4.85 * Math.sqrt(Math.max(0.08, totalLum))).toFixed(2);
-  const habMinAu = +(0.78 * Math.sqrt(Math.max(0.08, totalLum))).toFixed(2);
-  const habMaxAu = +(1.68 * Math.sqrt(Math.max(0.08, totalLum))).toFixed(2);
+  const roundedLum = +totalLum.toFixed(5);
+  const frostLineAu = +snowLineAu(roundedLum).toFixed(2);
+  const [rawHabMin, rawHabMax] = habitableZoneAu(roundedLum);
+  const habMinAu = +rawHabMin.toFixed(2);
+  const habMaxAu = +rawHabMax.toFixed(2);
 
   const planetCount = forceHomeworld ? randInt(sSeed, 13, 5, 8) : randInt(sSeed, 13, 3, 8);
   const planets = [];
@@ -106,8 +120,8 @@ export function generateStarSystem(
     cultureId: inhabited && culture ? culture.id : null,
     raceId: inhabited && culture ? culture.raceId : null,
     stars,
-    totalMass: +totalMass.toFixed(2),
-    totalLum: +totalLum.toFixed(2),
+    totalMass: +totalMass.toFixed(3),
+    totalLum: roundedLum,
     frostLineAu,
     habZoneAu: [habMinAu, habMaxAu],
     planets,

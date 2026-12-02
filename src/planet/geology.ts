@@ -1,4 +1,5 @@
-import { hashSeed, pick, pickMany, randInt, randRange } from "../lib/prng";
+import { hashSeed, pick, randInt } from "../lib/prng";
+import { mineralsForPlanet } from "../physics/geology";
 import type { Geology, Mineral } from "../types";
 import type { AlienLanguage } from "../xenology/AlienLanguage";
 
@@ -44,33 +45,26 @@ export function generatePlanetGeology(
     };
   });
 
-  const mineralCatalog: Array<Omit<Mineral, "vernacularName" | "mohsHardness" | "abundancePct" | "economicValue"> & { trait: string }> = [
-    { formula: "Fe₂TiO₄", crystalSystem: "Cubic", luster: "Metallic", color: "#f97316", trait: "fire" },
-    { formula: "Cu₃AsS₄", crystalSystem: "Orthorhombic", luster: "Sub-Metallic", color: "#10b981", trait: "toxic" },
-    { formula: "LiAlSi₂O₆", crystalSystem: "Monoclinic", luster: "Vitreous", color: "#ec4899", trait: "bright" },
-    { formula: "ZrSiO₄", crystalSystem: "Tetragonal", luster: "Adamantine", color: "#38bdf8", trait: "star" },
-    { formula: "Be₃Al₂Si₆O₁₈", crystalSystem: "Hexagonal", luster: "Vitreous", color: "#a855f7", trait: "sky" },
-    { formula: "MoS₂", crystalSystem: "Hexagonal", luster: "Metallic", color: "#94a3b8", trait: "deep" },
-    { formula: "MnCO₃", crystalSystem: "Trigonal", luster: "Pearly", color: "#fb7185", trait: "blood" },
-  ];
+  const drawnMinerals = mineralsForPlanet({
+    seed: pSeed,
+    metallicity,
+    planetType,
+  });
 
-  const numMinerals = Math.min(6, Math.max(3, Math.round(3 + metallicity * 2.2)));
-  const chosen = pickMany(mineralCatalog, numMinerals, pSeed, 450);
-
-  const minerals: Mineral[] = chosen.map((m, idx) => {
+  const minerals: Mineral[] = drawnMinerals.map((entry, idx) => {
     const mSeed = hashSeed(pSeed, 460 + idx);
     const vernacular = lang
-      ? lang.compound(m.trait, `mineral-${m.formula}`, mSeed)
-      : `${m.formula.replace(/[₀-₉]/g, "")}-ite`;
+      ? lang.compound(entry.species.name.toLowerCase(), `mineral-${entry.species.formula}`, mSeed)
+      : entry.species.name;
     return {
       vernacularName: vernacular,
-      formula: m.formula,
-      crystalSystem: m.crystalSystem,
-      luster: m.luster,
-      color: m.color,
-      mohsHardness: +randRange(mSeed, 1, 2.5, 9.2).toFixed(1),
-      abundancePct: +randRange(mSeed, 2, 0.4, 14.5).toFixed(1),
-      economicValue: randInt(mSeed, 3, 45, 98),
+      formula: entry.species.formula,
+      crystalSystem: entry.species.crystalSystem,
+      luster: entry.species.luster,
+      color: entry.species.color,
+      mohsHardness: entry.mohsHardness,
+      abundancePct: entry.abundancePct,
+      economicValue: entry.economicValue,
     };
   });
 

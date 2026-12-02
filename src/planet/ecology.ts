@@ -1,4 +1,5 @@
 import { pick } from "../lib/prng";
+import { predatorBiomassLimit } from "../physics/biology";
 import type { Ecology, Mineral, Star } from "../types";
 import type { AlienLanguage } from "../xenology/AlienLanguage";
 
@@ -107,8 +108,6 @@ export function generatePlanetEcology(
   const d = degradation;
   const events: string[] = [];
   const producerPop = Math.max(8, Math.round(100 - d * 78));
-  const pred1Pop = Math.max(0, Math.round(100 - d * 140));
-  const pred2Pop = Math.max(0, Math.round(100 - d * 120));
 
   let prey1Pop = 100;
   if (d < 0.25) prey1Pop = Math.round(100 - d * 18);
@@ -116,6 +115,15 @@ export function generatePlanetEcology(
   else prey1Pop = Math.max(6, Math.round(163 - (d - 0.65) * 410));
 
   const prey2Pop = Math.max(8, Math.round(100 - d * 92));
+
+  const pred1Pop = Math.min(
+    Math.floor(predatorBiomassLimit(prey1Pop)),
+    Math.max(0, Math.round((100 - d * 140) * 0.18)),
+  );
+  const pred2Pop = Math.min(
+    Math.floor(predatorBiomassLimit(prey2Pop)),
+    Math.max(0, Math.round((100 - d * 120) * 0.18)),
+  );
 
   let status = "Pristine Equilibrium";
   let statusBadge = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";

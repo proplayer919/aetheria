@@ -1,4 +1,7 @@
 import { hashSeed, pick, randFloat, randInt, randRange } from "../lib/prng";
+import { escapeVelocityKms, retainsGas } from "../physics/atmospheres";
+import { keplerPeriodYears } from "../physics/orbits";
+import { equilibriumTemperatureK, massRadiusEarth } from "../physics/planets";
 import type { Culture, Planet, Star } from "../types";
 import type { AlienLanguage } from "../xenology/AlienLanguage";
 import { generatePlanetCartography } from "./cartography";
@@ -75,7 +78,7 @@ export function generatePlanet(
       )
     : unclaimedPlanetName(pSeed);
 
-  const orbitalPeriodYears = +(Math.pow(orbitAu, 1.5) / Math.sqrt(Math.max(0.1, starMass))).toFixed(2);
+  const orbitalPeriodYears = +keplerPeriodYears(orbitAu, starMass).toFixed(2);
   const phase = randRange(pSeed, isBelt ? 4 : 20, 0, Math.PI * 2);
 
   if (isBelt) {
@@ -104,7 +107,7 @@ export function generatePlanet(
   if (isCradleHomeworld) {
     type = "Continental Cradle";
     massEarth = randRange(pSeed, 5, 0.82, 1.38);
-    radiusEarth = Math.pow(massEarth, 0.28);
+    radiusEarth = massRadiusEarth(massEarth, type);
     color = "#2563eb";
     secondaryColor = "#16a34a";
     hasLiquid = true;
@@ -114,19 +117,19 @@ export function generatePlanet(
     if (giantRoll < 0.48) {
       type = "Gas Giant";
       massEarth = randRange(pSeed, 6, 45, 380);
-      radiusEarth = randRange(pSeed, 7, 8.5, 11.8);
+      radiusEarth = massRadiusEarth(massEarth, type);
       color = pick(["#d97706", "#eab308", "#c2410c", "#fbbf24"], pSeed, 8);
       secondaryColor = "#fef3c7";
     } else if (giantRoll < 0.82) {
       type = "Ice Giant";
       massEarth = randRange(pSeed, 6, 11, 26);
-      radiusEarth = randRange(pSeed, 7, 3.6, 4.8);
+      radiusEarth = massRadiusEarth(massEarth, type);
       color = pick(["#06b6d4", "#3b82f6", "#6366f1"], pSeed, 8);
       secondaryColor = "#cffafe";
     } else {
       type = "Cryo-Dwarf";
       massEarth = randRange(pSeed, 6, 0.02, 0.25);
-      radiusEarth = Math.pow(massEarth, 0.3);
+      radiusEarth = massRadiusEarth(massEarth, type);
       color = "#cbd5e1";
       secondaryColor = "#64748b";
       hasBiosphere = randFloat(pSeed, 9) < 0.22;
@@ -136,7 +139,7 @@ export function generatePlanet(
     if (habRoll < 0.44) {
       type = "Temperate Terran";
       massEarth = randRange(pSeed, 6, 0.65, 2.2);
-      radiusEarth = Math.pow(massEarth, 0.28);
+      radiusEarth = massRadiusEarth(massEarth, type);
       color = "#0284c7";
       secondaryColor = "#15803d";
       hasLiquid = true;
@@ -144,7 +147,7 @@ export function generatePlanet(
     } else if (habRoll < 0.74) {
       type = "Pelagic Ocean World";
       massEarth = randRange(pSeed, 6, 1.1, 3.8);
-      radiusEarth = Math.pow(massEarth, 0.27);
+      radiusEarth = massRadiusEarth(massEarth, type);
       color = "#0369a1";
       secondaryColor = "#38bdf8";
       hasLiquid = true;
@@ -152,7 +155,7 @@ export function generatePlanet(
     } else {
       type = "Arid Steppe World";
       massEarth = randRange(pSeed, 6, 0.45, 1.5);
-      radiusEarth = Math.pow(massEarth, 0.29);
+      radiusEarth = massRadiusEarth(massEarth, type);
       color = "#b45309";
       secondaryColor = "#65a30d";
       hasLiquid = randFloat(pSeed, 9) > 0.35;
@@ -162,20 +165,34 @@ export function generatePlanet(
     if (orbitAu < habMinAu * 0.45) {
       type = "Volcanic Scoria";
       massEarth = randRange(pSeed, 6, 0.2, 1.8);
-      radiusEarth = Math.pow(massEarth, 0.29);
+      radiusEarth = massRadiusEarth(massEarth, type);
       color = "#451a03";
       secondaryColor = "#ef4444";
     } else {
       type = randFloat(pSeed, 5) > 0.5 ? "Super-Earth Silicate" : "Barren Iron-Rock";
       massEarth = randRange(pSeed, 6, 0.3, 4.5);
-      radiusEarth = Math.pow(massEarth, 0.28);
+      radiusEarth = massRadiusEarth(massEarth, type);
       color = "#78716c";
       secondaryColor = "#a8a29e";
     }
   }
 
-  const gravityG = +(massEarth / Math.max(0.05, radiusEarth * radiusEarth)).toFixed(2);
-  const eqTempK = Math.round((278 * Math.pow(Math.max(0.05, starLum), 0.25)) / Math.sqrt(Math.max(0.05, orbitAu)));
+  const roundedMass = +massEarth.toFixed(3);
+  const roundedRadius = +radiusEarth.toFixed(3);
+  const gravityG = +(roundedMass / Math.max(0.02, roundedRadius * roundedRadius)).toFixed(3);
+  const bondAlbedo =
+    type === "Gas Giant"
+      ? 0.34
+      : type === "Ice Giant"
+        ? 0.3
+        : type === "Cryo-Dwarf"
+          ? 0.55
+          : type === "Pelagic Ocean World"
+            ? 0.25
+            : type === "Volcanic Scoria"
+              ? 0.12
+              : 0.3;
+  const eqTempK = Math.round(equilibriumTemperatureK(starLum, orbitAu, bondAlbedo));
   const surfaceTempK = hasBiosphere ? Math.max(255, Math.min(325, eqTempK + 22)) : eqTempK + (type.includes("Giant") ? 35 : 8);
   const planetAgeGyr = +Math.max(0.4, systemAgeGyr - randRange(pSeed, 11, 0.05, 0.22)).toFixed(2);
 
@@ -203,34 +220,44 @@ export function generatePlanet(
     ];
   }
 
+  const vEscKms = escapeVelocityKms(roundedMass, roundedRadius);
+  const normalizeAtmosphere = (raw: Array<{ gas: string; amu: number; pct: number }>) => {
+    const retained = raw.filter((g) => retainsGas(eqTempK, g.amu, vEscKms, planetAgeGyr));
+    if (retained.length === 0) return [{ gas: "Trace Exosphere", pct: 100 }];
+    const total = retained.reduce((sum, g) => sum + g.pct, 0);
+    return retained.map((g) => ({ gas: g.gas, pct: +((g.pct / total) * 100).toFixed(1) }));
+  };
+
   let atmoPressureAtm = 0;
   let atmosphere: Array<{ gas: string; pct: number }> = [];
   if (type === "Gas Giant" || type === "Ice Giant") {
     atmoPressureAtm = 1000;
-    atmosphere = [
-      { gas: "H₂", pct: 81 },
-      { gas: "He", pct: 17 },
-      { gas: "CH₄", pct: 2 },
-    ];
+    atmosphere = normalizeAtmosphere([
+      { gas: "H₂", amu: 2, pct: 81 },
+      { gas: "He", amu: 4, pct: 17 },
+      { gas: "CH₄", amu: 16, pct: 2 },
+    ]);
   } else if (hasBiosphere) {
     atmoPressureAtm = +randRange(pSeed, 14, 0.65, 2.4).toFixed(2);
     const o2 = randInt(pSeed, 15, 16, 29);
     const co2 = randInt(pSeed, 16, 1, 6);
     const ar = randInt(pSeed, 17, 1, 4);
     const n2 = Math.max(10, 100 - o2 - co2 - ar);
-    atmosphere = [
-      { gas: "N₂", pct: n2 },
-      { gas: "O₂", pct: o2 },
-      { gas: "CO₂", pct: co2 },
-      { gas: "Ar", pct: ar },
-    ];
-  } else if (massEarth > 0.45 && orbitAu > 0.25) {
-    atmoPressureAtm = +randRange(pSeed, 14, 0.04, 14.0).toFixed(2);
-    atmosphere = [
-      { gas: "CO₂", pct: 88 },
-      { gas: "N₂", pct: 9 },
-      { gas: "SO₂", pct: 3 },
-    ];
+    atmosphere = normalizeAtmosphere([
+      { gas: "N₂", amu: 28, pct: n2 },
+      { gas: "O₂", amu: 32, pct: o2 },
+      { gas: "CO₂", amu: 44, pct: co2 },
+      { gas: "Ar", amu: 40, pct: ar },
+    ]);
+  } else if (roundedMass > 0.45 && orbitAu > 0.25) {
+    const candidate = normalizeAtmosphere([
+      { gas: "CO₂", amu: 44, pct: 88 },
+      { gas: "N₂", amu: 28, pct: 9 },
+      { gas: "SO₂", amu: 64, pct: 3 },
+    ]);
+    const isTrace = candidate.length === 1 && candidate[0].gas === "Trace Exosphere";
+    atmoPressureAtm = isTrace ? 0.0 : +randRange(pSeed, 14, 0.04, 14.0).toFixed(2);
+    atmosphere = candidate;
   } else {
     atmoPressureAtm = 0.0;
     atmosphere = [{ gas: "Trace Exosphere", pct: 100 }];
@@ -301,9 +328,9 @@ export function generatePlanet(
     orbitAu,
     orbitalPeriodYears,
     phase,
-    massEarth: +massEarth.toFixed(2),
-    radiusEarth: +radiusEarth.toFixed(2),
-    radiusKm: Math.round(radiusEarth * 6371),
+    massEarth: roundedMass,
+    radiusEarth: roundedRadius,
+    radiusKm: Math.round(roundedRadius * 6371),
     gravityG,
     surfaceTempK,
     ageGyr: planetAgeGyr,

@@ -23,7 +23,7 @@ const VALUES_BY_KIND: Partial<Record<ConceptKind, readonly string[]>> = {
   ],
   "rock-class": ["Igneous", "Metamorphic", "Sedimentary"],
   "crystal-system": ["Cubic", "Orthorhombic", "Monoclinic", "Tetragonal", "Hexagonal", "Trigonal"],
-  luster: ["Metallic", "Sub-Metallic", "Vitreous", "Adamantine", "Pearly"],
+  luster: ["Metallic", "Sub-Metallic", "Vitreous", "Adamantine", "Pearly", "Resinous"],
   "cluster-type": ["Globular Cluster", "Open H-II Nebula Cluster"],
   "crust-regime": [
     "Supercritical Metallic Hydrogen Core", "Silicate-Basaltic Crust", "Carbonaceous-Carbide Lithosphere",
