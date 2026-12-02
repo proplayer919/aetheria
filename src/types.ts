@@ -1,0 +1,388 @@
+import type { AlienLanguage } from "./xenology/AlienLanguage";
+
+export type Scale = "universe" | "galaxy" | "system" | "planet" | "biome" | "settlement";
+export type PlanetRenderMode = "map" | "globe";
+export type InspectorTab = "overview" | "races" | "cultures" | "language" | "planet";
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface Camera {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface RacePalette {
+  primary: string;
+  glow: string;
+}
+
+export interface Physiology {
+  bodyPlan: string;
+  symmetry: string;
+  respiration: string;
+  senses: string;
+  vocalTract: string;
+  hasLips: boolean;
+  vocalWave: OscillatorType;
+  basePitchHz: number;
+  lifespanYears: number;
+  idealGravityG: number;
+}
+
+export interface GalaxyMeta {
+  uid: string;
+  sectorX: number;
+  sectorY: number;
+  indexInSector: number;
+  seed: number;
+  name: string;
+  morphology: string;
+  x: number;
+  y: number;
+  radiusKpc: number;
+  ageGyr: number;
+  armCount: number;
+  tilt: number;
+  rotationAngle: number;
+  colorHue: number;
+  starCountBillions: number;
+}
+
+export interface UniverseSector {
+  sx: number;
+  sy: number;
+  seed: number;
+  galaxies: GalaxyMeta[];
+}
+
+export interface Race {
+  id: number;
+  seed: number;
+  name: string;
+  palette: RacePalette;
+  physiology: Physiology;
+  protoLanguage: AlienLanguage;
+  cradleX: number;
+  cradleY: number;
+  influenceRadius: number;
+  cultureIds: number[];
+  systemCount: number;
+  homeSystemId: number | null;
+  homePlanetId: number | null;
+}
+
+export interface Ethos {
+  name: string;
+  desc: string;
+  degradationMult: number;
+  badge: string;
+}
+
+export interface Culture {
+  id: number;
+  seed: number;
+  raceId: number;
+  raceName: string;
+  palette: RacePalette;
+  name: string;
+  isAncestral: boolean;
+  government: string;
+  ethos: Ethos;
+  industrialLevel: number;
+  language: AlienLanguage;
+  centerX: number;
+  centerY: number;
+  systemIds: number[];
+}
+
+export interface SpectralClass {
+  code: string;
+  temp: number;
+  color: string;
+  massMin: number;
+  massMax: number;
+  weight: number;
+}
+
+export interface Star {
+  index: number;
+  spectral: string;
+  tempK: number;
+  color: string;
+  massSolar: number;
+  lumSolar: number;
+  radiusSolar: number;
+  orbitRadiusPx: number;
+  orbitSpeed: number;
+  phase: number;
+}
+
+export interface Moon {
+  id: number;
+  name: string;
+  radiusKm: number;
+  speed: number;
+  phase: number;
+  color: string;
+}
+
+export interface Rock {
+  name: string;
+  class: string;
+  description: string;
+  porosity: string;
+}
+
+export interface Mineral {
+  vernacularName: string;
+  formula: string;
+  crystalSystem: string;
+  luster: string;
+  color: string;
+  mohsHardness: number;
+  abundancePct: number;
+  economicValue: number;
+}
+
+export interface Geology {
+  crustRegime: string;
+  tectonics: string;
+  rocks: Rock[];
+  minerals: Mineral[];
+}
+
+export interface Producer {
+  name: string;
+  role: string;
+  adaptation: string;
+}
+
+export interface Prey {
+  name: string;
+  bodyPlan: string;
+  defense: string;
+  diet: string;
+}
+
+export interface Predator {
+  name: string;
+  style: string;
+  adaptation: string;
+  preysOn: string;
+}
+
+export interface Ecology {
+  hasBiosphere: boolean;
+  primaryBiome: string;
+  floraColor: string;
+  producers: Producer[];
+  prey: Prey[];
+  predators: Predator[];
+  status: string;
+  statusBadge: string;
+  producerPop: number;
+  prey1Pop: number;
+  prey2Pop: number;
+  pred1Pop: number;
+  pred2Pop: number;
+  events: string[];
+}
+
+export interface CartographyBiome {
+  id: number;
+  name: string;
+  kind: string;
+  color: string;
+  lat: number;
+  lon: number;
+  tempK: number;
+  elevation: string;
+  desc: string;
+}
+
+export interface MineralPin {
+  mineral: Mineral;
+  lon: number;
+  lat: number;
+}
+
+export interface Building {
+  id: number;
+  seed: number;
+  name: string;
+  role: string;
+  shape: string;
+  color: string;
+  desc: string;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+export interface Settlement {
+  id: number;
+  seed: number;
+  name: string;
+  role: string;
+  urbanPlan: string;
+  population: number;
+  biomeId: number;
+  lon: number;
+  lat: number;
+  buildings: Building[];
+}
+
+export interface Cartography {
+  biomes: CartographyBiome[];
+  mineralPins: MineralPin[];
+  settlements: Settlement[];
+}
+
+export interface PlanetBase {
+  id: number;
+  seed: number;
+  name: string;
+  type: string;
+  orbitAu: number;
+  orbitalPeriodYears: number;
+  phase: number;
+  color: string;
+  hasBiosphere: boolean;
+  isCradleHomeworld?: boolean;
+}
+
+export interface BeltPlanet extends PlanetBase {
+  isBelt: true;
+}
+
+export interface SolidPlanet extends PlanetBase {
+  isBelt: false;
+  isCradleHomeworld: boolean;
+  secondaryColor: string;
+  massEarth: number;
+  radiusEarth: number;
+  radiusKm: number;
+  gravityG: number;
+  surfaceTempK: number;
+  ageGyr: number;
+  hasLiquid: boolean;
+  hasRings: boolean;
+  moons: Moon[];
+  makeup: Array<{ label: string; pct: number; color: string }>;
+  atmoPressureAtm: number;
+  atmosphere: Array<{ gas: string; pct: number }>;
+  geology: Geology;
+  ecology: Ecology;
+  degradation: number;
+  cartography: Cartography;
+  primaryStar: Star;
+}
+
+export type Planet = BeltPlanet | SolidPlanet;
+
+export interface StarSystem {
+  id: number;
+  seed: number;
+  name: string;
+  x: number;
+  y: number;
+  region: string;
+  ageGyr: number;
+  metallicity: number;
+  cultureId: number | null;
+  raceId: number | null;
+  stars: Star[];
+  totalMass: number;
+  totalLum: number;
+  frostLineAu: number;
+  habZoneAu: [number, number];
+  planets: Planet[];
+}
+
+export interface StarCluster {
+  type: string;
+  x: number;
+  y: number;
+  radius: number;
+  seed: number;
+}
+
+export interface BackgroundStar {
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+  alpha: number;
+}
+
+export interface GalaxyDetail {
+  meta: GalaxyMeta;
+  worldRadius: number;
+  races: Race[];
+  cultures: Culture[];
+  starField: BackgroundStar[];
+  systems: StarSystem[];
+  clusters: StarCluster[];
+}
+
+export interface HoverTarget {
+  type: "galaxy" | "system" | "planet" | "biome" | "mineral" | "strataMineral" | "fauna" | "settlement" | "building";
+  x: number;
+  y: number;
+  radius: number;
+  title: string;
+  sub: string;
+  id?: number;
+  galaxyMeta?: GalaxyMeta;
+}
+
+export interface TooltipState {
+  visible: boolean;
+  title: string;
+  sub: string;
+  left: number;
+  top: number;
+}
+
+export interface ExplorerState {
+  masterSeed: number;
+  scale: Scale;
+  planetRenderMode: PlanetRenderMode;
+  activeTab: InspectorTab;
+  activeGalaxyMeta: GalaxyMeta | null;
+  galaxy: GalaxyDetail | null;
+  selectedRaceId: number;
+  selectedCultureId: number;
+  selectedSystemId: number;
+  selectedPlanetId: number;
+  selectedBiomeId: number;
+  selectedSettlementId: number;
+  selectedBuildingId: number;
+  translatorInput: string;
+  animating: boolean;
+  simTime: number;
+  camera: Camera;
+  targetCamera: Camera;
+  zoomAnchorScreen: Vec2 | null;
+  isDragging: boolean;
+  dragStart: Vec2;
+  dragMoved: boolean;
+  hoverTargets: HoverTarget[];
+  mousePos: Vec2;
+}
+
+export interface GlossItem {
+  en: string;
+  alien: string;
+  role: string;
+}
+
+export interface TranslationResult {
+  translated: string;
+  gloss: GlossItem[];
+  notes: string;
+}
