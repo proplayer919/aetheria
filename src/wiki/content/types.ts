@@ -12,7 +12,10 @@ export interface FigureSpec {
     | "geology"
     | "mineral"
     | "species"
-    | "language";
+    | "language"
+    | "compact-object"
+    | "nebula"
+    | "small-body";
   width: number;
   height: number;
   alt: string;

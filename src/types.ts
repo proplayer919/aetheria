@@ -51,6 +51,7 @@ export interface GalaxyMeta {
   rotationAngle: number;
   colorHue: number;
   starCountBillions: number;
+  metallicity?: number;
 }
 
 export interface UniverseSector {
@@ -141,6 +142,8 @@ export interface Culture {
   centerX: number;
   centerY: number;
   systemIds: number[];
+  systemCount?: number;
+  sampleSystemIds?: number[];
 }
 
 export interface SpectralClass {
@@ -150,6 +153,68 @@ export interface SpectralClass {
   massMin: number;
   massMax: number;
   weight: number;
+}
+
+export type CompactClass =
+  | "white-dwarf"
+  | "neutron-star"
+  | "pulsar"
+  | "magnetar"
+  | "stellar-black-hole"
+  | "intermediate-black-hole"
+  | "supermassive-black-hole";
+
+export interface CompactObject {
+  id: number;
+  objectClass: CompactClass;
+  massSolar: number;
+  radiusKm: number;
+  spinHz?: number;
+  magneticFieldG?: number;
+  accretionRateSolarPerYear: number;
+  eddingtonRatio: number;
+  agnClass: "quiet" | "liner" | "seyfert" | "quasar" | "blazar" | "radio-galaxy";
+  jetPowerW: number;
+}
+
+export interface Nebula {
+  id: number;
+  name: string;
+  type: "H II" | "reflection" | "dark" | "planetary" | "supernova-remnant";
+  x: number;
+  y: number;
+  radiusPc: number;
+  ageMyr: number;
+  composition: Array<{ gas: string; pct: number }>;
+  ionizingSystemId: number | null;
+}
+
+export interface PlanetRing {
+  innerRadiusKm: number;
+  outerRadiusKm: number;
+  opticalDepth: number;
+  composition: string[];
+}
+
+export interface SmallBody {
+  id: number;
+  name: string;
+  bodyClass: "comet" | "centaur" | "belt-object";
+  orbitAu: number;
+  eccentricity: number;
+  inclinationDeg: number;
+  radiusKm: number;
+  volatiles?: Array<{ species: string; pct: number }>;
+  tail?: string;
+}
+
+export interface SpeciesPin {
+  speciesKind: SpeciesKind;
+  speciesId: number;
+  lon: number;
+  lat: number;
+  abundance: number;
+  behavior: string;
 }
 
 export interface Star {
@@ -163,6 +228,12 @@ export interface Star {
   orbitRadiusPx: number;
   orbitSpeed: number;
   phase: number;
+  objectClass?: string;
+  initialMassSolar?: number;
+  metallicity?: number;
+  luminosityClass?: string;
+  surfaceGravity?: number;
+  evolutionStage?: string;
 }
 
 export interface Moon {
@@ -288,6 +359,7 @@ export interface Settlement {
 export interface Cartography {
   biomes: CartographyBiome[];
   mineralPins: MineralPin[];
+  speciesPins?: SpeciesPin[];
   settlements: Settlement[];
 }
 
@@ -320,6 +392,7 @@ export interface SolidPlanet extends PlanetBase {
   ageGyr: number;
   hasLiquid: boolean;
   hasRings: boolean;
+  rings?: PlanetRing[];
   moons: Moon[];
   makeup: Array<{ label: string; pct: number; color: string }>;
   atmoPressureAtm: number;
@@ -350,6 +423,7 @@ export interface StarSystem {
   frostLineAu: number;
   habZoneAu: [number, number];
   planets: Planet[];
+  smallBodies?: SmallBody[];
 }
 
 export interface StarCluster {
@@ -378,10 +452,13 @@ export interface GalaxyDetail {
   starField: BackgroundStar[];
   systems: StarSystem[];
   clusters: StarCluster[];
+  catalog?: unknown;
+  centralBlackHole?: CompactObject;
+  nebulae?: Nebula[];
 }
 
 export interface HoverTarget {
-  type: "galaxy" | "galacticCluster" | "filament" | "system" | "star" | "planet" | "moon" | "biome" | "mineral" | "strataMineral" | "fauna" | "settlement" | "building";
+  type: "galaxy" | "galacticCluster" | "filament" | "system" | "star" | "planet" | "moon" | "biome" | "mineral" | "strataMineral" | "fauna" | "settlement" | "building" | "compactObject" | "nebula" | "smallBody";
   x: number;
   y: number;
   radius: number;
