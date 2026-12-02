@@ -1,0 +1,11 @@
+eSpeak NG WASM runtime v0.1.1
+
+The WebAssembly runtime, driver, and Latin IPA mapping are from:
+https://github.com/classical-cat-dh-lab/espeak-ng-wasm/releases/tag/v0.1.1
+
+The runtime is based on eSpeak NG 1.52.0 and is licensed under GPL-3.0.
+The accompanying LICENSE and sha256sums.txt files are from the upstream release.
+The application adds draft Aetheria phoneme aliases to the upstream Latin map.
+
+Source: https://github.com/classical-cat-dh-lab/espeak-ng-wasm/tree/v0.1.1
+Upstream eSpeak NG source: https://github.com/espeak-ng/espeak-ng

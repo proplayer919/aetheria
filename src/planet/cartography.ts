@@ -1,4 +1,4 @@
-import { hashSeed, pick, randFloat, randInt, randRange } from "../lib/prng";
+import { hashSeed, pick, randInt, randRange } from "../lib/prng";
 import type { Cartography, CartographyBiome, Culture, Ecology, Geology, MineralPin, Settlement, Star } from "../types";
 import type { AlienLanguage } from "../xenology/AlienLanguage";
 
@@ -7,6 +7,7 @@ export function generatePlanetCartography(
   planetType: string,
   hasLiquid: boolean,
   hasBiosphere: boolean,
+  inhabited: boolean,
   primaryStar: Star | null,
   geology: Geology,
   ecology: Ecology,
@@ -51,13 +52,19 @@ export function generatePlanetCartography(
   });
 
   const settlements: Settlement[] = [];
-  if (culture && lang) {
+  if (inhabited && culture && lang) {
     const count = hasBiosphere ? 4 : 2;
-    const urbanLayouts: Record<string, string> = {
-      Extractive: "Industrial Foundry Grid",
-      Symbiotic: "Organic Bio-Canal Terraces",
-      "Agrarian-Transformative": "Concentric Garden Rings",
-      "Techno-Ascetic": "Hexagonal Subterranean Arcology",
+    const urbanLayouts: Record<string, string[]> = {
+      Extractive: ["Industrial Foundry Grid", "Radial Smelting Campus", "Rail-Spoke Refinery District", "Deep-Core Terrace Network"],
+      Symbiotic: ["Organic Bio-Canal Terraces", "Canopy Commons", "Habitat Weave", "Watershed Garden Courts"],
+      "Agrarian-Transformative": ["Concentric Garden Rings", "Terraced Foodways", "Irrigation Lattice", "Orchard-Circle Districts"],
+      "Techno-Ascetic": ["Hexagonal Subterranean Arcology", "Buried Linear Habitats", "Cavern Vault Network", "Compact Pressure Cells"],
+    };
+    const settlementRoles: Record<string, string[]> = {
+      Extractive: ["Deep-Core Strip Mine", "Industrial Hub", "Ore-Basin City", "Smelting Outpost"],
+      Symbiotic: ["Canopy Commune", "Bio-Canal Haven", "Ecological Preserve", "Provincial Capital"],
+      "Agrarian-Transformative": ["Agricultural Basin", "Terrace City", "Seed Archive", "Provincial Capital"],
+      "Techno-Ascetic": ["Subsurface Enclave", "Research Vault", "Pressure-Habitat Node", "Provincial Capital"],
     };
     for (let s = 0; s < count; s++) {
       const stSeed = hashSeed(pSeed, 820 + s);
@@ -77,11 +84,17 @@ export function generatePlanetCartography(
         { role: "Xenobiology & Flora Station", conceptA: "life", conceptB: "root", shape: "bio", color: "#10b981", desc: hasBiosphere ? `Monitors ${ecology.primaryBiome} flora and trophic stability.` : "Hydroponic closed-loop life support vaults." },
         { role: "Linguistic & Cultural Archive", conceptA: "song", conceptB: "mind", shape: "forum", color: "#a78bfa", desc: `Preserves ${lang.name} oral histories, resonance chambers, and stellar charts.` },
         { role: "Geothermal & Core Tap", conceptA: "core", conceptB: "bright", shape: "reactor", color: "#fb7185", desc: "Deep-crust thermal turbine complex powering the settlement grid." },
+        { role: "Currency Exchange Hall", conceptA: "trade", conceptB: "mark", shape: "forum", color: "#facc15", desc: `Coordinates exchange in the shared currency recognized by ${culture.name}.` },
+        { role: "Transit and Civic Forum", conceptA: "path", conceptB: "gather", shape: "forum", color: "#60a5fa", desc: "Connects local transit routes with public meeting and distribution spaces." },
       ];
 
-      const buildings = buildingTemplates.map((bt, bIdx) => {
+      const buildingCount = 5 + (s % 3);
+      const selectedTemplates = Array.from({ length: buildingCount }, (_, index) =>
+        buildingTemplates[(index + s * 2) % buildingTemplates.length],
+      );
+      const buildings = selectedTemplates.map((bt, bIdx) => {
         const bSeed = hashSeed(stSeed, 50 + bIdx);
-        const bName = lang.compound(bt.conceptA, bt.conceptB, 50 + bIdx);
+        const bName = lang.compound(bt.conceptA, bt.conceptB, hashSeed(stSeed, 50 + bIdx));
         const ring = bIdx === 0 ? 0 : bIdx <= 3 ? 1 : 2;
         const angle =
           bIdx === 0
@@ -91,6 +104,7 @@ export function generatePlanetCartography(
         return {
           id: bIdx,
           seed: bSeed,
+          cultureId: culture.id,
           name: bName,
           role: bt.role,
           shape: bt.shape,
@@ -105,9 +119,12 @@ export function generatePlanetCartography(
       settlements.push({
         id: s,
         seed: stSeed,
+        cultureId: culture.id,
         name: sName,
-        role: s === 0 && hasBiosphere ? "Provincial Capital" : culture.ethos.name === "Extractive" ? "Deep-Core Strip Mine" : "Bio-Dome Arcology",
-        urbanPlan: urbanLayouts[culture.ethos.name] || "Radial Spire Citadel",
+        role: s === 0 && hasBiosphere
+          ? "Provincial Capital"
+          : pick(settlementRoles[culture.ethos.name] ?? ["Frontier Settlement", "Research Enclave"], stSeed, 30),
+        urbanPlan: pick(urbanLayouts[culture.ethos.name] ?? ["Radial Spire Citadel"], stSeed, 31),
         population: popCount,
         biomeId: assignedBiomeIdx,
         lon,
@@ -117,7 +134,5 @@ export function generatePlanetCartography(
     }
   }
 
-  void pick;
-  void randFloat;
   return { biomes, mineralPins, settlements };
 }

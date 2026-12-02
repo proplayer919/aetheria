@@ -5,17 +5,20 @@ Status: awaiting approval
 
 ## Intent
 
-Turn Aetheria from an interactive universe explorer into a Wikipedia-style reference work built from the same procedural generation. Every generated thing gets a readable, linked article: sectors, galaxies, clusters, regions, star systems, stars, planets, moons, biomes, settlements, buildings, races, cultures, languages, geological features, rocks, minerals, species, and industries. Named concepts also get articles: galaxy morphologies, spectral classes, planet types, atmosphere gases, biome kinds, rock classes, crystal systems, governments, ethos, body plans, roles, and language features. Articles carry infoboxes, sections, static figures, cross-links, categories, references, search, and a main page. A small settings page changes or randomises the universe seed. There is no interactive exploration: no pannable canvas, no zoomable maps, no explorer shell.
+Turn Aetheria from an interactive universe explorer into a Wikipedia-style reference work built from procedural generation. Every generated thing gets a readable, linked article: sectors, galaxies, clusters, regions, star systems, stars, planets, moons, biomes, settlements, buildings, races, cultures, polities, architectural traditions, currencies, languages, geological features, rocks, minerals, species, and industries. Named concepts also get articles: galaxy morphologies, spectral classes, planet types, atmosphere gases, biome kinds, rock classes, crystal systems, government types, ethos, body plans, roles, and language features. Articles carry infoboxes, sections, interactive figures, cross-links, categories, references, search, and a main page. A small settings page changes or randomises the universe seed. There is no full-screen explorer shell or free-roaming canvas.
 
 The wiki is an encyclopedia about an infinite universe. Articles are generated on demand, deterministically, from the entity's canonical identity. Any reachable galaxy has a page, even if nobody has visited it before. Everything generated is an article. Types and classes are articles too. Categories exist alongside articles for browsing lists, not as replacements for pages.
 
 ## Goals
 
-- Preserve the existing procedural generation output exactly. The wiki is a new presentation and navigation layer, not a new universe.
+- Keep generation deterministic while extending cultures with government and architectural traditions, shared currencies, exchange rates, and more varied settlements.
 - Give every entity a stable canonical URL, deep-linkable and reproducible from its seed and coordinates.
 - Make every article readable as prose, not a data dump. Text comes from varied templates keyed to real generated facts.
 - Make the universe navigable like Wikipedia: blue links between every related entity, categories, search, random article, recent pages, and a main page.
-- Render every major visualization as a static figure. No pan, zoom, or embedded explorer.
+- Render galaxy, star-system, and planetary surface maps as interactive canvases with bounded pan and zoom up to 12×. Redraw the scene within the canvas viewport while zooming so vector detail stays sharp.
+- Make map targets previewable and clickable, with canonical article routes for systems, planets, stars, moons, biomes, mineral deposits, settlements, and settlement buildings.
+- Give each culture linked polity and architecture articles; give galaxy-shared currencies unique symbols and exchange rates to every other currency in that galaxy.
+- Render planetary globes as textured spherical surfaces that rotate with pointer drag.
 - Look like desktop Wikipedia (Vector 2022), branded as Aetheria.
 
 ## Non-goals
@@ -23,7 +26,7 @@ The wiki is an encyclopedia about an infinite universe. Articles are generated o
 - Editing, accounts, talk pages, watchlists, or user-generated content.
 - Real Wikipedia content, branding, logo, or trademarks.
 - A server, database, API, or server-side rendering.
-- Interactive maps, canvases, or 3D exploration.
+- A full-screen explorer or free-roaming canvas outside an article's bounded figure viewport.
 - A complete name index of an infinite universe. Search covers a finite gazetteer plus visited pages.
 - Pixel-perfect cloning of Wikipedia's code. The target is the recognizable Vector 2022 reading experience.
 
@@ -49,7 +52,9 @@ The wiki is an encyclopedia about an infinite universe. Articles are generated o
   - `src/planet/cartography.ts`
   - `src/xenology/AlienLanguage.ts`
 - Existing renderers take an `ExplorerState` and draw to a 2D canvas. They can be reused for static figures with a synthetic state and an offscreen canvas.
-- No existing generator output may change. The wiki may derive grouping entities (clusters, regions, industries) only from fields the generators already produce.
+- Generation remains deterministic for a given seed. Explicit generator changes may alter generated content while preserving that determinism.
+- Settlements appear only on selected worlds with suitable habitability; gas and ice giants remain uninhabited. A star system is marked inhabited only when it contains a settlement.
+- Cluster centers correspond to generated star-system positions, with member systems determined by each cluster's radius.
 - Search cannot enumerate infinite galaxies. The finite searchable region is a 100×100 sector gazetteer built for the current universe seed, plus pages visited in this browser.
 - The universe seed is user-configurable from the settings page, default `42077`, and persists locally. Every canonical article URL carries the universe seed, so links keep working after the current seed changes.
 - Deep links must work on first load. The app uses client-side routing with a history fallback and ships a static-host fallback for GitHub Pages, Netlify, and Vercel.
@@ -114,6 +119,9 @@ No Wikipedia name or logo. Branding is Aetheria. The visual language is the refe
   - species: `.../sp/{producer|prey|predator}/{index}`
   - race: `.../race/{raceId}`
   - culture: `.../culture/{cultureId}`
+  - polity: `.../gov/{cultureId}`
+  - architecture: `.../arch/{cultureId}`
+  - currency: `.../cur/{currencyId}`
   - language: `.../lang/{cultureId}`
   - industry: `.../industry/{industrySlug}`
 - `/wiki/concept/{kind}/{slug}` — global concept articles: morphologies, spectral classes, planet types, atmosphere gases, biome kinds, rock classes, crystal systems, lusters, governments, ethos, body plans, symmetries, respiration modes, sensory modes, vocal tracts, word orders, plural strategies, roles, urban plans, building shapes, and industry types. Concept articles are shared across universe seeds.
@@ -147,11 +155,14 @@ Resolution rules:
 - The path universe seed selects the generators: sector lookup uses that seed, and galaxy detail is generated from it.
 - Resolving a galaxy generates `generateGalaxyDetail(meta)`.
 - Resolving anything inside a galaxy generates that galaxy detail first; 220 systems with planets is cheap enough and already cached.
+- Currencies are generated at galaxy scope and recognized by multiple cultures; each culture references one currency, and every currency records reciprocal exchange rates to the others.
+- Each culture has a generated polity profile and architectural tradition. Government-structure articles describe executive authority, elections or their absence, legislative bodies, and lawmaking; related polities cross-link within the galaxy.
+- Settlements vary by culture ethos and deterministic local choices. Their buildings reference the culture's architectural tradition and have individual article routes.
 - Resolving a system, planet, biome, settlement, race, culture, language, cluster, region, or industry selects or derives the entity from the generated galaxy.
 - Clusters are galaxy child entities. `clusterIndex` is the index in the galaxy's `clusters` array.
 - Regions are galaxy child entities derived from `StarSystem.region`. A region article lists every system in that galaxy with that region name. `regionSlug` is the slugified region name.
 - Industries are galaxy child entities derived from controlled mineral resource, world type, settlement role, and culture ethos data. An industry article lists cultures, settlements, and minerals connected to it. `industrySlug` is the slugified industry name. They are derived views, not new generator fields.
-- Concept articles resolve from `concepts.ts` by kind and slug. They are universe-independent. Their "occurrences" section queries the active universe or the current galaxy context for instances; if opened outside a seed context, they show the default universe and a seed selector hint.
+- Concept articles resolve from `concepts.ts` by kind and slug. They are universe-independent. Occurrences are sampled across a bounded 5×5 sector neighborhood and capped at 20 links. Morphology uses galaxy metadata directly; other concepts sample up to 12 galaxies, with at most four matches per galaxy.
 - Missing or invalid IDs render a Wikipedia-style "no article" page with a link back to the nearest valid parent.
 - Every generated link is validated against the parent data before rendering. No dead links.
 
@@ -175,7 +186,7 @@ Variation: each article type has several lead structures, multiple sentence bank
 
 Voice: neutral, factual, third person, past or present tense as appropriate. Specific numbers and names from the generated data. No marketing language.
 
-Concept articles use a different structure: definition, occurrence in the active universe, list of instances, related concepts, and categories. A concept like "Gas Giant" is a real article with a generated explanation and links to every gas giant in the current universe and gazetteer. A category like "Planets by type" lists those same articles for browsing.
+Concept articles use a different structure: definition, occurrence in the active universe, list of instances, related concepts, and categories. A concept like "Gas Giant" is a real article with a generated explanation and links to up to 20 matching instances sampled across nearby sectors. Galaxy morphology articles use galaxy records directly; other concepts inspect a bounded sample of galaxy details.
 
 References are generated editorial artifacts, consistent per entity: survey name, year, volume, and a short claim. They are not links to external sites.
 
@@ -191,26 +202,30 @@ Cross-linking rules. Everything generated is an article:
 - Moon links to its planet and system.
 - Biome links to its planet, biome kind, settlements, species, and mineral pins.
 - Race links to home system, home planet, body plan, symmetry, respiration, senses, vocal tract, cultures, proto-language, and systems.
-- Culture links to race, language, government, ethos, controlled systems, industries, and systems.
+- Culture links to race, language, its polity, architectural tradition, recognized currency, ethos, controlled systems, industries, and systems.
+- Polity links to its culture, government type, and other polity articles in the galaxy; its sections explain executive authority, elections or their absence, and legislative process.
+- Architectural tradition links to its culture and representative buildings; building articles link back to the tradition they express.
+- Currency links to its participating cultures and every other galaxy currency through displayed exchange rates.
 - Language links to culture, race, word order, plural strategy, dialects, lexicon, phonology, and speakers. A race's proto-language is the same article as the language of its ancestral culture: `/lang/{ancestralCultureId}`. Race and descendant-culture pages link to that one article.
 - Geology links to its planet, crust regime, tectonic state, rocks, and minerals.
 - Rock links to its planet, geology, rock class, and related industries.
 - Mineral links to its planet, geology, crystal system, luster, rock context, and industries that extract or use it.
 - Species links to planet, biome, trophic level, role, related species, and industries that exploit it.
-- Settlement links to planet, biome, region, culture, role, urban plan, buildings, mineral resources, and industries.
-- Building links to settlement, planet, culture, role, shape, and any industry it serves.
-- Industry links to its galaxy, industry type, the cultures and settlements involved, the minerals and species it uses, and the worlds where it operates.
+- Settlement links to planet, biome, region, culture, role, urban plan, architectural tradition, currency, buildings, mineral resources, and industries.
+- Building links to settlement, planet, culture, architecture, role, shape, and any industry it serves; economic buildings also link to their currency.
+- Industry links to its galaxy, industry type, the cultures and currencies involved, settlements, minerals, species, and the worlds where it operates.
 - Concept articles link to every instance in the active universe, the related concepts, and their categories.
 - Categories list articles. Every category also links back to the concept or entity type it describes.
+- Language articles include a searchable, two-language translator with IPA transcription.
 
 ### Figures
 
-Static figures are generated offscreen with the existing renderers where possible:
+Figures use live canvases for navigable maps and offscreen images for static diagrams:
 
-- Galaxy: spiral or elliptical view with star field.
+- Galaxy and cluster: spiral or elliptical view with a star field and clickable system targets; cluster centers sit on generated systems.
 - System: orbital diagram with stars, planets, belts, and habitable zone.
 - Planet: biome and geological surface map, plus an orbital globe variant where useful.
-- Biome: top-down terrain survey.
+- Biome: full-frame terrain map focused on the selected biome, with clickable mineral deposits, fauna, and settlements.
 - Settlement: city plan with buildings.
 - Geology: strata/mineral composition diagram, drawn as SVG.
 - Mineral: crystal habit diagram, drawn as SVG.
@@ -218,9 +233,9 @@ Static figures are generated offscreen with the existing renderers where possibl
 - Language: phoneme inventory and sound-shift table, rendered as HTML/SVG.
 - Race/culture: no invented portraits. Use palette swatches, ranges, and diagrams instead.
 
-Figures are generated at article load, cached by entity ID and size, and inserted as `<img>` with alt text and captions. No figure is clickable except to open a larger static version, which is optional and not part of the core experience.
+Galaxy, system, and planet surface maps render to an interactive canvas. Hovering mapped targets opens a linked preview; clicking opens the corresponding article. Planet globes render the generated surface texture on a shaded sphere and rotate with pointer drag. Static diagrams retain alt text and captions. Repeated figure specs are rendered only once per article.
 
-Renderer adapters construct a synthetic `ExplorerState` focused on the entity, choose a camera zoom that fits the figure, render to an offscreen canvas at 2× pixel density, and export a data URL. Interaction-only overlays such as hover targets are ignored.
+Renderer adapters construct a synthetic `ExplorerState` focused on the entity and fit the initial camera to the figure. Interactive scenes redraw at 2× pixel density under the current bounded pan and zoom transform instead of scaling a completed bitmap.
 
 ### Main Page
 
@@ -326,12 +341,12 @@ Generation modules and renderers stay. `ExplorerState` remains as the renderer i
 - Unit tests that old universe-seed links still resolve after the active seed changes.
 - Unit tests for cross-link integrity: every link emitted by an article builder resolves.
 - Unit tests for category membership and random selection determinism.
-- Browser verification of Main Page, settings seed change, deep links, search, random, categories, recent pages, static figures, mobile layout, and console cleanliness.
+- Browser verification of Main Page, settings seed change, deep links, search, random, categories, recent pages, bounded map pan and zoom without page scrolling, map target previews and navigation, globe rotation, figure de-duplication, mobile layout, and console cleanliness.
 - A generation regression check comparing key fields against the pre-wiki generators for the same seed.
 
 ## Decisions made
 
-- Static figures only. No interactive exploration.
+- Interactive galaxy, system, and world maps with bounded pan and zoom inside each figure viewport; static diagrams remain images. No full-screen explorer or free-roaming canvas.
 - Wikipedia Vector 2022 visual reference, Aetheria branding.
 - Client-side SPA with lazy generation.
 - Canonical ID-based URLs carrying the universe seed; readable titles on the page.

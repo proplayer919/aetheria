@@ -8,6 +8,10 @@ import {
 } from "../ids";
 
 const entityCases: Array<{ id: WikiEntityId; path: string }> = [
+  { id: { kind: "universe", universeSeed: 42077 }, path: "42077/universe" },
+  { id: { kind: "intergalactic-space", universeSeed: 42077, sx: -2, sy: 3 }, path: "42077/intergalactic/-2/3" },
+  { id: { kind: "galactic-cluster", universeSeed: 42077, sx: -2, sy: 3 }, path: "42077/gcluster/-2/3" },
+  { id: { kind: "filament", universeSeed: 42077, sx: -2, sy: 3, axis: "north" }, path: "42077/filament/-2/3/north" },
   { id: { kind: "sector", universeSeed: 42077, sx: 0, sy: 0 }, path: "42077/sector/0/0" },
   { id: { kind: "galaxy", universeSeed: 42077, sx: 0, sy: 0, index: 0 }, path: "42077/g/0/0/0" },
   {
@@ -131,6 +135,34 @@ const entityCases: Array<{ id: WikiEntityId; path: string }> = [
   },
   {
     id: {
+      kind: "rock",
+      universeSeed: 42077,
+      sx: 0,
+      sy: 0,
+      index: 0,
+      systemId: 12,
+      planetId: 3,
+      moonId: 1,
+      rockId: 0,
+    },
+    path: "42077/g/0/0/0/sys/12/pl/3/moon/1/geo/rock/0",
+  },
+  {
+    id: {
+      kind: "mineral",
+      universeSeed: 42077,
+      sx: 0,
+      sy: 0,
+      index: 0,
+      systemId: 12,
+      planetId: 3,
+      moonId: 1,
+      mineralId: 0,
+    },
+    path: "42077/g/0/0/0/sys/12/pl/3/moon/1/geo/min/0",
+  },
+  {
+    id: {
       kind: "species",
       universeSeed: 42077,
       sx: 0,
@@ -155,6 +187,22 @@ const entityCases: Array<{ id: WikiEntityId; path: string }> = [
   {
     id: { kind: "industry", universeSeed: 42077, sx: 0, sy: 0, index: 0, slug: "deep-core-mining" },
     path: "42077/g/0/0/0/industry/deep-core-mining",
+  },
+  {
+    id: { kind: "polity", universeSeed: 42077, sx: 0, sy: 0, index: 0, cultureId: 1 },
+    path: "42077/g/0/0/0/gov/1",
+  },
+  {
+    id: { kind: "architecture", universeSeed: 42077, sx: 0, sy: 0, index: 0, cultureId: 1 },
+    path: "42077/g/0/0/0/arch/1",
+  },
+  {
+    id: { kind: "currency", universeSeed: 42077, sx: 0, sy: 0, index: 0, currencyId: 0 },
+    path: "42077/g/0/0/0/cur/0",
+  },
+  {
+    id: { kind: "reckoning", universeSeed: 42077, sx: 0, sy: 0, index: 0, reckoningId: 1 },
+    path: "42077/g/0/0/0/reck/1",
   },
 ];
 

@@ -91,6 +91,9 @@ export function generateStarSystem(
     planets.push(planet);
   }
 
+  const inhabited = planets.some((planet) =>
+    !planet.isBelt && planet.cartography.settlements.length > 0,
+  );
   return {
     id: sysId,
     seed: sSeed,
@@ -100,8 +103,8 @@ export function generateStarSystem(
     region,
     ageGyr: systemAgeGyr,
     metallicity: +metallicity.toFixed(2),
-    cultureId: culture ? culture.id : null,
-    raceId: culture ? culture.raceId : null,
+    cultureId: inhabited && culture ? culture.id : null,
+    raceId: inhabited && culture ? culture.raceId : null,
     stars,
     totalMass: +totalMass.toFixed(2),
     totalLum: +totalLum.toFixed(2),

@@ -33,7 +33,9 @@ export function generatePlanetGeology(
   const activeRocks = hasLiquid ? rockTemplates : rockTemplates.slice(0, 2);
   const rocks = activeRocks.map((rt, idx) => {
     const rSeed = hashSeed(pSeed, 410 + idx);
-    const name = lang ? lang.compound("stone", rt.concept, 410 + idx) : `${rt.class} Strata-${idx + 1}`;
+    const name = lang
+      ? lang.compound("stone", `stratum-${rt.concept}`, rSeed)
+      : `${rt.class} Strata-${idx + 1}`;
     return {
       name,
       class: rt.class,
@@ -57,7 +59,9 @@ export function generatePlanetGeology(
 
   const minerals: Mineral[] = chosen.map((m, idx) => {
     const mSeed = hashSeed(pSeed, 460 + idx);
-    const vernacular = lang ? lang.compound(m.trait, "crystal", 460 + idx) : `${m.formula.replace(/[₀-₉]/g, "")}-ite`;
+    const vernacular = lang
+      ? lang.compound(m.trait, `mineral-${m.formula}`, mSeed)
+      : `${m.formula.replace(/[₀-₉]/g, "")}-ite`;
     return {
       vernacularName: vernacular,
       formula: m.formula,

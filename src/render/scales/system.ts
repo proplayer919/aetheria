@@ -1,4 +1,6 @@
 import type { ExplorerState } from "../../types";
+import { formatTemperature } from "../../lib/temperature";
+import { estimatePlanetPopulation } from "../../planet/population";
 
 export function renderSystemScale(ctx: CanvasRenderingContext2D, w: number, h: number, state: ExplorerState): void {
   const gal = state.galaxy;
@@ -39,19 +41,25 @@ export function renderSystemScale(ctx: CanvasRenderingContext2D, w: number, h: n
     const sy = Math.sin(ang) * st.orbitRadiusPx;
     const sRad = Math.min(22, Math.max(8, 9 + Math.log2(st.massSolar + 1) * 5));
 
-    const sGrad = ctx.createRadialGradient(sx, sy, 2, sx, sy, sRad * 2.9);
-    sGrad.addColorStop(0, "#ffffff");
-    sGrad.addColorStop(0.35, st.color);
-    sGrad.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = sGrad;
-    ctx.beginPath();
-    ctx.arc(sx, sy, sRad * 2.9, 0, Math.PI * 2);
-    ctx.fill();
-
     ctx.fillStyle = st.color;
     ctx.beginPath();
     ctx.arc(sx, sy, sRad, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(1.2, sRad * 0.2), 0, Math.PI * 2);
+    ctx.fill();
+
+    state.hoverTargets.push({
+      type: "star",
+      id: st.index,
+      x: w / 2 + state.camera.x + sx * state.camera.zoom,
+      y: h / 2 + state.camera.y + sy * state.camera.zoom,
+      radius: Math.max(12, (sRad + 6) * state.camera.zoom),
+      title: `${st.spectral}-class star ${st.index + 1}`,
+      sub: `${st.massSolar.toFixed(2)} solar masses • ${formatTemperature(st.tempK)}`,
+    });
   });
 
   sys.planets.forEach((p) => {
@@ -104,10 +112,22 @@ export function renderSystemScale(ctx: CanvasRenderingContext2D, w: number, h: n
     p.moons.forEach((m) => {
       const mAng = m.phase + state.simTime * m.speed;
       const mDist = pRad + 7 + m.id * 4.5;
+      const mx = px + Math.cos(mAng) * mDist;
+      const my = py + Math.sin(mAng) * mDist;
       ctx.fillStyle = m.color;
       ctx.beginPath();
-      ctx.arc(px + Math.cos(mAng) * mDist, py + Math.sin(mAng) * mDist, 1.8, 0, Math.PI * 2);
+      ctx.arc(mx, my, 1.8, 0, Math.PI * 2);
       ctx.fill();
+      state.hoverTargets.push({
+        type: "moon",
+        id: m.id,
+        planetId: p.id,
+        x: w / 2 + state.camera.x + mx * state.camera.zoom,
+        y: h / 2 + state.camera.y + my * state.camera.zoom,
+        radius: Math.max(8, 7 * state.camera.zoom),
+        title: `${m.name} · moon of ${p.name}`,
+        sub: `${m.orbitalPeriodDays.toFixed(2)} day orbit • ${m.tidallyLocked ? "tidally locked" : "not tidally locked"}`,
+      });
     });
 
     ctx.fillStyle = "#e2e8f0";
@@ -124,7 +144,7 @@ export function renderSystemScale(ctx: CanvasRenderingContext2D, w: number, h: n
       y: screenY,
       radius: Math.max(12, (pRad + 6) * state.camera.zoom),
       title: `${p.name} (${p.type})`,
-      sub: `${p.orbitAu} AU • Age ${p.ageGyr} Gyr • ${p.gravityG}g • Click or Zoom in for Map`,
+      sub: `${p.orbitAu} AU • Age ${p.ageGyr} Gyr • ${p.gravityG}g • ~${estimatePlanetPopulation(p).toLocaleString()} residents • Click or Zoom in for Map`,
     });
   });
 

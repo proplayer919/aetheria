@@ -2,6 +2,7 @@ import type { AlienLanguage } from "./xenology/AlienLanguage";
 
 export type Scale = "universe" | "galaxy" | "system" | "planet" | "biome" | "settlement";
 export type PlanetRenderMode = "map" | "globe";
+export type SpeciesKind = "producer" | "prey" | "predator";
 export type InspectorTab = "overview" | "races" | "cultures" | "language" | "planet";
 
 export interface Vec2 {
@@ -82,6 +83,45 @@ export interface Ethos {
   badge: string;
 }
 
+export interface GovernmentStructure {
+  executive: string;
+  elections: string;
+  legislature: string;
+  legislativeProcess: string;
+  relatedCultureIds: number[];
+}
+
+export interface ArchitecturalTradition {
+  name: string;
+  materials: string[];
+  forms: string;
+  motifs: string[];
+  environmentalAdaptation: string;
+  constructionMethod: string;
+}
+
+export interface CurrencyExchangeRate {
+  currencyId: number;
+  unitsPerUnit: number;
+}
+
+export interface Currency {
+  id: number;
+  name: string;
+  symbol: string;
+  cultureIds: number[];
+  exchangeRates: CurrencyExchangeRate[];
+}
+
+export interface Reckoning {
+  id: number;
+  name: string;
+  cultureIds: number[];
+  measuredBy: string;
+  daysPerYear: number;
+  epochOffsetDays: number;
+}
+
 export interface Culture {
   id: number;
   seed: number;
@@ -91,6 +131,10 @@ export interface Culture {
   name: string;
   isAncestral: boolean;
   government: string;
+  governmentStructure: GovernmentStructure;
+  architecture: ArchitecturalTradition;
+  currencyId: number;
+  reckoningId: number;
   ethos: Ethos;
   industrialLevel: number;
   language: AlienLanguage;
@@ -128,6 +172,9 @@ export interface Moon {
   speed: number;
   phase: number;
   color: string;
+  orbitalPeriodDays: number;
+  tidallyLocked: boolean;
+  geology: Geology;
 }
 
 export interface Rock {
@@ -213,6 +260,7 @@ export interface MineralPin {
 export interface Building {
   id: number;
   seed: number;
+  cultureId: number;
   name: string;
   role: string;
   shape: string;
@@ -226,6 +274,7 @@ export interface Building {
 export interface Settlement {
   id: number;
   seed: number;
+  cultureId: number;
   name: string;
   role: string;
   urbanPlan: string;
@@ -324,20 +373,27 @@ export interface GalaxyDetail {
   worldRadius: number;
   races: Race[];
   cultures: Culture[];
+  currencies: Currency[];
+  reckonings: Reckoning[];
   starField: BackgroundStar[];
   systems: StarSystem[];
   clusters: StarCluster[];
 }
 
 export interface HoverTarget {
-  type: "galaxy" | "system" | "planet" | "biome" | "mineral" | "strataMineral" | "fauna" | "settlement" | "building";
+  type: "galaxy" | "galacticCluster" | "filament" | "system" | "star" | "planet" | "moon" | "biome" | "mineral" | "strataMineral" | "fauna" | "settlement" | "building";
   x: number;
   y: number;
   radius: number;
   title: string;
   sub: string;
   id?: number;
+  planetId?: number;
+  speciesKind?: SpeciesKind;
   galaxyMeta?: GalaxyMeta;
+  sectorX?: number;
+  sectorY?: number;
+  filamentAxis?: "east" | "north";
 }
 
 export interface TooltipState {
@@ -352,6 +408,7 @@ export interface ExplorerState {
   masterSeed: number;
   scale: Scale;
   planetRenderMode: PlanetRenderMode;
+  planetMapDetailScale?: 1 | 2 | 4;
   activeTab: InspectorTab;
   activeGalaxyMeta: GalaxyMeta | null;
   galaxy: GalaxyDetail | null;
@@ -363,6 +420,7 @@ export interface ExplorerState {
   selectedSettlementId: number;
   selectedBuildingId: number;
   translatorInput: string;
+  planetRotation?: { x: number; y: number };
   animating: boolean;
   simTime: number;
   camera: Camera;

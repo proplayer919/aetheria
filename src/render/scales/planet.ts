@@ -1,5 +1,132 @@
 import type { ExplorerState } from "../../types";
+import { formatTemperature } from "../../lib/temperature";
 import { getPlanetRenderedCanvas } from "../textures";
+
+type GlobeTextureBuffer = {
+  canvas: HTMLCanvasElement;
+  context: CanvasRenderingContext2D;
+  sourcePixels: Uint8ClampedArray;
+  sourceWidth: number;
+  sourceHeight: number;
+  image: ImageData;
+};
+
+const globeTextureBuffers = new WeakMap<HTMLCanvasElement, GlobeTextureBuffer>();
+
+export function rotateGlobePoint(
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  pitch: number,
+): { x: number; y: number; z: number } {
+  const cosPitch = Math.cos(pitch);
+  const sinPitch = Math.sin(pitch);
+  const pitchedY = y * cosPitch - z * sinPitch;
+  const pitchedZ = y * sinPitch + z * cosPitch;
+  const cosYaw = Math.cos(yaw);
+  const sinYaw = Math.sin(yaw);
+
+  return {
+    x: x * cosYaw + pitchedZ * sinYaw,
+    y: pitchedY,
+    z: -x * sinYaw + pitchedZ * cosYaw,
+  };
+}
+
+export function rotateGlobeFromDrag(
+  rotation: { x: number; y: number },
+  deltaX: number,
+  deltaY: number,
+): { x: number; y: number } {
+  return {
+    x: rotation.x - deltaX * 0.6,
+    y: Math.max(-85, Math.min(85, rotation.y - deltaY * 0.6)),
+  };
+}
+
+function globeBuffer(texture: HTMLCanvasElement, resolution: number): GlobeTextureBuffer | null {
+  let buffer = globeTextureBuffers.get(texture);
+  if (!buffer) {
+    const sourceContext = texture.getContext("2d");
+    const contextCanvas = document.createElement("canvas");
+    const context = contextCanvas.getContext("2d");
+    if (!sourceContext || !context) return null;
+    const source = sourceContext.getImageData(0, 0, texture.width, texture.height);
+    contextCanvas.width = resolution;
+    contextCanvas.height = resolution;
+    const outputContext = contextCanvas.getContext("2d");
+    if (!outputContext) return null;
+    buffer = {
+      canvas: contextCanvas,
+      context: outputContext,
+      sourcePixels: source.data,
+      sourceWidth: texture.width,
+      sourceHeight: texture.height,
+      image: outputContext.createImageData(resolution, resolution),
+    };
+    globeTextureBuffers.set(texture, buffer);
+  } else if (buffer.canvas.width !== resolution || buffer.canvas.height !== resolution) {
+    buffer.canvas.width = resolution;
+    buffer.canvas.height = resolution;
+    const context = buffer.canvas.getContext("2d");
+    if (!context) return null;
+    buffer.context = context;
+    buffer.image = context.createImageData(resolution, resolution);
+  }
+  return buffer;
+}
+
+function renderGlobe(
+  ctx: CanvasRenderingContext2D,
+  texture: HTMLCanvasElement,
+  radius: number,
+  yaw: number,
+  pitch: number,
+): void {
+  const resolution = Math.max(2, Math.ceil(radius * 4));
+  const buffer = globeBuffer(texture, resolution);
+  if (!buffer) return;
+
+  const output = buffer.image.data;
+  const lightX = -0.42;
+  const lightY = -0.36;
+  const lightZ = 0.83;
+  for (let py = 0; py < resolution; py++) {
+    const y = 1 - ((py + 0.5) * 2) / resolution;
+    for (let px = 0; px < resolution; px++) {
+      const x = ((px + 0.5) * 2) / resolution - 1;
+      const depthSquared = 1 - x * x - y * y;
+      if (depthSquared <= 0) continue;
+
+      const z = Math.sqrt(depthSquared);
+      const point = rotateGlobePoint(x, y, z, yaw, pitch);
+      const longitude = Math.atan2(point.x, point.z);
+      const latitude = Math.asin(Math.max(-1, Math.min(1, point.y)));
+      const sourceX = Math.floor(
+        ((longitude / (Math.PI * 2) + 0.5) * buffer.sourceWidth + buffer.sourceWidth) %
+          buffer.sourceWidth,
+      );
+      const sourceY = Math.max(
+        0,
+        Math.min(buffer.sourceHeight - 1, Math.floor((0.5 - latitude / Math.PI) * buffer.sourceHeight)),
+      );
+      const sourceIndex = (sourceY * buffer.sourceWidth + sourceX) * 4;
+      const outputIndex = (py * resolution + px) * 4;
+      const diffuse = Math.max(0, x * lightX + y * lightY + z * lightZ);
+      const shade = 0.18 + diffuse * 0.9;
+      const edgeFade = Math.min(1, (1 - Math.sqrt(x * x + y * y)) * resolution);
+
+      output[outputIndex] = Math.min(255, buffer.sourcePixels[sourceIndex] * shade);
+      output[outputIndex + 1] = Math.min(255, buffer.sourcePixels[sourceIndex + 1] * shade);
+      output[outputIndex + 2] = Math.min(255, buffer.sourcePixels[sourceIndex + 2] * shade);
+      output[outputIndex + 3] = buffer.sourcePixels[sourceIndex + 3] * edgeFade;
+    }
+  }
+
+  buffer.context.putImageData(buffer.image, 0, 0);
+  ctx.drawImage(buffer.canvas, -radius, -radius, radius * 2, radius * 2);
+}
 
 export function renderPlanetScale(ctx: CanvasRenderingContext2D, w: number, h: number, state: ExplorerState): void {
   const gal = state.galaxy;
@@ -8,7 +135,7 @@ export function renderPlanetScale(ctx: CanvasRenderingContext2D, w: number, h: n
   if (!p || p.isBelt) return;
   state.hoverTargets = [];
 
-  const tex = getPlanetRenderedCanvas(p);
+  const tex = getPlanetRenderedCanvas(p, state.planetMapDetailScale);
 
   ctx.save();
   ctx.translate(w / 2 + state.camera.x, h / 2 + state.camera.y);
@@ -16,22 +143,9 @@ export function renderPlanetScale(ctx: CanvasRenderingContext2D, w: number, h: n
 
   if (state.planetRenderMode === "globe") {
     const r = Math.min(w, h) * 0.34;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.clip();
-
-    const scrollX = (state.simTime * 14) % (r * 2);
-    ctx.drawImage(tex, -r - scrollX, -r, r * 2, r * 2);
-    ctx.drawImage(tex, -r - scrollX + r * 2, -r, r * 2, r * 2);
-
-    const shade = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r * 1.05);
-    shade.addColorStop(0, "rgba(255,255,255,0.14)");
-    shade.addColorStop(0.65, "rgba(2,6,23,0.15)");
-    shade.addColorStop(1, "rgba(2,6,23,0.82)");
-    ctx.fillStyle = shade;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-    ctx.restore();
+    const yaw = ((state.planetRotation?.x ?? 0) * Math.PI) / 180;
+    const pitch = ((state.planetRotation?.y ?? 0) * Math.PI) / 180;
+    renderGlobe(ctx, tex, r, yaw, pitch);
 
     ctx.strokeStyle = p.hasBiosphere ? "rgba(52, 211, 153, 0.55)" : "rgba(148, 163, 184, 0.35)";
     ctx.lineWidth = 2;
@@ -53,9 +167,8 @@ export function renderPlanetScale(ctx: CanvasRenderingContext2D, w: number, h: n
   ctx.roundRect(left, top, mapW, mapH, 12);
   ctx.clip();
 
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(tex, left, top, mapW, mapH);
   ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(tex, left, top, mapW, mapH);
 
   ctx.strokeStyle = "rgba(255, 255, 255, 0.11)";
   ctx.lineWidth = 1 / Math.max(0.2, state.camera.zoom);
@@ -106,13 +219,14 @@ export function renderPlanetScale(ctx: CanvasRenderingContext2D, w: number, h: n
       y: screenY,
       radius: 24 * Math.sqrt(Math.max(0.3, state.camera.zoom)),
       title: `Biome: ${b.name}`,
-      sub: `${b.kind} • ${b.tempK}K • Click or Zoom in for Top-Down Survey`,
+      sub: `${b.kind} • ${formatTemperature(b.tempK)} • Click to explore this biome`,
     });
   });
 
   p.cartography.mineralPins.forEach((pin) => {
     const mx = left + ((pin.lon + 180) / 360) * mapW;
     const my = top + ((90 - pin.lat) / 180) * mapH;
+    const mineralId = p.geology.minerals.indexOf(pin.mineral);
     ctx.fillStyle = pin.mineral.color;
     ctx.beginPath();
     ctx.moveTo(mx, my - 5);
@@ -126,6 +240,7 @@ export function renderPlanetScale(ctx: CanvasRenderingContext2D, w: number, h: n
     const screenY = h / 2 + state.camera.y + my * state.camera.zoom;
     state.hoverTargets.push({
       type: "mineral",
+      id: mineralId >= 0 ? mineralId : undefined,
       x: screenX,
       y: screenY,
       radius: 12 * Math.sqrt(Math.max(0.3, state.camera.zoom)),

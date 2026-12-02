@@ -10,6 +10,7 @@ const SEED_PATTERN = /^[1-9]\d*$/;
 export interface SeedStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem(key: string): void;
 }
 
 const memoryValues = new Map<string, string>();
@@ -17,6 +18,7 @@ const memoryValues = new Map<string, string>();
 const memoryStorage: SeedStorage = {
   getItem: (key) => memoryValues.get(key) ?? null,
   setItem: (key, value) => void memoryValues.set(key, value),
+  removeItem: (key) => void memoryValues.delete(key),
 };
 
 function defaultStorage(): SeedStorage {
@@ -29,6 +31,10 @@ function defaultStorage(): SeedStorage {
   } catch {
     return memoryStorage;
   }
+}
+
+export function resolveSeedStorage(storage?: SeedStorage): SeedStorage {
+  return storage ?? defaultStorage();
 }
 
 export function isValidUniverseSeed(value: string | number): boolean {
@@ -44,7 +50,7 @@ export function isValidUniverseSeed(value: string | number): boolean {
 }
 
 export function readUniverseSeed(storage?: SeedStorage): number {
-  const store = storage ?? defaultStorage();
+  const store = resolveSeedStorage(storage);
   const raw = store.getItem(UNIVERSE_SEED_STORAGE_KEY);
 
   if (raw !== null && isValidUniverseSeed(raw)) {
@@ -61,7 +67,7 @@ export function writeUniverseSeed(seed: number, storage?: SeedStorage): number {
     );
   }
 
-  const store = storage ?? defaultStorage();
+  const store = resolveSeedStorage(storage);
   store.setItem(UNIVERSE_SEED_STORAGE_KEY, String(seed));
 
   return seed;

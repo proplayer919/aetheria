@@ -2,7 +2,7 @@ import { hexToRgb } from "../lib/colors";
 import { fbm2D, hashSeed } from "../lib/prng";
 import type { CartographyBiome, SolidPlanet } from "../types";
 
-const planetMapCache = new Map<number, HTMLCanvasElement>();
+const planetMapCache = new Map<string, HTMLCanvasElement>();
 const biomeTopDownCache = new Map<string, HTMLCanvasElement>();
 
 export function clearRenderCaches(): void {
@@ -10,12 +10,17 @@ export function clearRenderCaches(): void {
   biomeTopDownCache.clear();
 }
 
-export function getPlanetRenderedCanvas(planet: SolidPlanet): HTMLCanvasElement {
-  const cached = planetMapCache.get(planet.seed);
+export function getPlanetRenderedCanvas(
+  planet: SolidPlanet,
+  requestedScale: number = 1,
+): HTMLCanvasElement {
+  const detailScale = requestedScale >= 4 ? 4 : requestedScale >= 2 ? 2 : 1;
+  const cacheKey = `${planet.seed}:${detailScale}`;
+  const cached = planetMapCache.get(cacheKey);
   if (cached) return cached;
 
-  const offW = 360;
-  const offH = 180;
+  const offW = 360 * detailScale;
+  const offH = 180 * detailScale;
   const off = document.createElement("canvas");
   off.width = offW;
   off.height = offH;
@@ -76,7 +81,7 @@ export function getPlanetRenderedCanvas(planet: SolidPlanet): HTMLCanvasElement 
     const oldest = planetMapCache.keys().next().value;
     if (oldest !== undefined) planetMapCache.delete(oldest);
   }
-  planetMapCache.set(planet.seed, off);
+  planetMapCache.set(cacheKey, off);
   return off;
 }
 

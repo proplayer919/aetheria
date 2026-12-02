@@ -5,6 +5,48 @@ import { generatePlanetCartography } from "./cartography";
 import { generatePlanetEcology } from "./ecology";
 import { generatePlanetGeology } from "./geology";
 
+const PLANET_NAME_ONSETS = [
+  "A", "Bel", "Ca", "Dae", "Eri", "Fal", "Gor", "Iri", "Kel", "Lor",
+  "Ma", "Nor", "Oru", "Pra", "Qe", "Rav", "Sel", "Tor", "Uva", "Vel",
+  "Wen", "Xan", "Yor", "Zel",
+];
+const PLANET_NAME_VOWELS = ["a", "e", "i", "o", "u", "ae", "ia", "ou"];
+const PLANET_NAME_CODAS = ["", "n", "r", "s", "th", "m", "l", "x", "d"];
+
+function unclaimedPlanetName(seed: number): string {
+  const syllableCount = randInt(seed, 31, 2, 3);
+  const name = Array.from({ length: syllableCount }, (_, index) => {
+    const syllableSeed = hashSeed(seed, 32 + index);
+    return (
+      pick(PLANET_NAME_ONSETS, syllableSeed, 1) +
+      pick(PLANET_NAME_VOWELS, syllableSeed, 2) +
+      pick(PLANET_NAME_CODAS, syllableSeed, 3)
+    );
+  }).join("");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function shouldBeInhabited(
+  pSeed: number,
+  type: string,
+  isCradleHomeworld: boolean,
+  inHabZone: boolean,
+  hasLiquid: boolean,
+  hasBiosphere: boolean,
+  gravityG: number,
+  surfaceTempK: number,
+  atmoPressureAtm: number,
+): boolean {
+  if (type.includes("Giant") || type === "Asteroid Belt") return false;
+  if (isCradleHomeworld) return true;
+
+  let likelihood = hasBiosphere ? 0.48 : hasLiquid ? 0.24 : inHabZone ? 0.12 : 0.025;
+  if (gravityG < 0.3 || gravityG > 2.2) likelihood *= 0.35;
+  if (surfaceTempK < 190 || surfaceTempK > 360) likelihood *= 0.35;
+  if (atmoPressureAtm < 0.08 || atmoPressureAtm > 8) likelihood *= 0.35;
+  return randFloat(pSeed, 70) < likelihood;
+}
+
 export function generatePlanet(
   pId: number,
   pSeed: number,
@@ -31,7 +73,7 @@ export function generatePlanet(
         pick(["world", "moon", "core", "deep", "bright", "great"], pSeed, 3),
         30 + pId,
       )
-    : `Planet ${String.fromCharCode(98 + pId).toUpperCase()}`;
+    : unclaimedPlanetName(pSeed);
 
   const orbitalPeriodYears = +(Math.pow(orbitAu, 1.5) / Math.sqrt(Math.max(0.1, starMass))).toFixed(2);
   const phase = randRange(pSeed, isBelt ? 4 : 20, 0, Math.PI * 2);
@@ -210,6 +252,9 @@ export function generatePlanet(
       speed: randRange(mSeed, 3, 1.2, 3.2) * (m % 2 === 0 ? 1 : -1),
       phase: randRange(mSeed, 4, 0, Math.PI * 2),
       color: pick(["#cbd5e1", "#94a3b8", "#fde047", "#bae6fd"], mSeed, 5),
+      orbitalPeriodDays: +randRange(mSeed, 6, 0.6, 45).toFixed(2),
+      tidallyLocked: randFloat(mSeed, 7) > 0.22,
+      geology: generatePlanetGeology(mSeed, "Moon", metallicity, false, lang),
     });
   }
 
@@ -220,12 +265,24 @@ export function generatePlanet(
     : 0.0;
 
   const ecology = generatePlanetEcology(pSeed, hasBiosphere, primaryStar, gravityG, geology.minerals, lang, degradation);
+  const inhabited = shouldBeInhabited(
+    pSeed,
+    type,
+    isCradleHomeworld,
+    inHabZone,
+    hasLiquid,
+    hasBiosphere,
+    gravityG,
+    surfaceTempK,
+    atmoPressureAtm,
+  );
 
   const cartography = generatePlanetCartography(
     pSeed,
     type,
     hasLiquid,
     hasBiosphere,
+    inhabited,
     primaryStar,
     geology,
     ecology,

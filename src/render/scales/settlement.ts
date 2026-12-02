@@ -1,4 +1,5 @@
 import type { ExplorerState } from "../../types";
+import { estimateBuildingPopulations } from "../../planet/population";
 import { getBiomeTopDownCanvas } from "../textures";
 import { renderBiomeScale } from "./biome";
 
@@ -16,6 +17,7 @@ export function renderSettlementScale(ctx: CanvasRenderingContext2D, w: number, 
 
   const st = p.cartography.settlements[state.selectedSettlementId] || p.cartography.settlements[0];
   const biome = p.cartography.biomes[st.biomeId] || p.cartography.biomes[0];
+  const buildingPopulations = estimateBuildingPopulations(st);
   state.hoverTargets = [];
 
   ctx.save();
@@ -235,24 +237,9 @@ export function renderSettlementScale(ctx: CanvasRenderingContext2D, w: number, 
       y: screenY,
       radius: (r + 10) * state.camera.zoom,
       title: `${b.name} — ${b.role}`,
-      sub: b.desc,
+      sub: `${b.desc} • ~${(buildingPopulations.get(b.id) ?? 0).toLocaleString()} residents`,
     });
   });
-
-  ctx.fillStyle = "rgba(2, 6, 23, 0.84)";
-  ctx.fillRect(left + 12, top + 12, 385, 48);
-  ctx.strokeStyle = "rgba(244, 63, 94, 0.45)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(left + 12, top + 12, 385, 48);
-
-  ctx.fillStyle = "#fda4af";
-  ctx.font = "700 12px Inter, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(`SETTLEMENT PLAN // ${st.name} (${st.role})`, left + 22, top + 30);
-
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "10.5px JetBrains Mono, monospace";
-  ctx.fillText(`Pop: ~${st.population.toLocaleString()} • Plan: ${st.urbanPlan} • Click any building`, left + 22, top + 47);
 
   ctx.restore();
 

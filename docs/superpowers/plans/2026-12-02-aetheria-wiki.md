@@ -4,7 +4,7 @@
 
 **Goal:** Replace the Aetheria explorer with a Wikipedia-style, infinite, cross-linked reference wiki generated from the existing procedural universe.
 
-**Architecture:** A client-side React SPA resolves seed-scoped entity IDs into generated data, builds deterministic article prose and static figures, and renders them through a Vector 2022-style shell. Global concept articles cover types and classes. A Web Worker builds a finite galaxy gazetteer for name search. Settings control the active universe seed; every article URL carries its own seed.
+**Architecture:** A client-side React SPA resolves seed-scoped entity IDs into generated data, builds deterministic article prose and figures, and renders them through a dark, minimal wiki shell. Galaxy, system, and planet surface maps use bounded interactive canvases; static diagrams remain images. Global concept articles cover types and classes. A Web Worker builds a finite galaxy gazetteer for name search. Settings control the active universe seed; every article URL carries its own seed.
 
 **Tech Stack:** React 19, TypeScript, Vite 7, React Router, Vitest, plain CSS. No Tailwind, no backend.
 
@@ -16,11 +16,11 @@
 - One generator defect is preserved: `src/planet/cartography.ts` stores a hex color in `Biome.kind` for the degraded/pristine cryo-steppe biome. The wiki layer normalizes known hex kinds to labels (see Task 3) instead of changing the generator.
 - Default universe seed: `42077`. Valid seeds are integers from `1` to `999999999`.
 - Every article URL carries its universe seed. The seed in the path is authoritative for that page.
-- No interactive exploration: no pannable canvas, no zoomable maps, no explorer shell.
+- No full-screen interactive explorer or free-roaming canvas. Article maps may pan and zoom only within their own viewport, from fit to 12×.
 - Every generated entity and every named type/class is an article.
 - Every link emitted by an article builder must resolve through `parsePath`.
 - No new runtime dependency beyond `react-router-dom`; dev dependencies are `vitest` only unless a task explicitly adds one.
-- Figures are static. They are rendered offscreen and inserted as images.
+- Galaxy, system, and planet surface maps render as canvases with mapped-target previews and article navigation. Planet globes render as textured spheres that rotate with pointer drag. Other diagrams remain static images.
 - The wiki is branded Aetheria. Do not use Wikipedia's name, logo, or trademarks.
 - Use plain CSS. Do not use the Tailwind CDN.
 - TypeScript strict mode stays on.
@@ -1194,7 +1194,7 @@ git commit -m "feat: build civilization, language, and industry articles"
 
 `buildArticle` dispatches on `entity.id.kind` to the cosmic, world, or civilization builder. It throws `Error("No article builder for <kind>")` for unknown kinds.
 
-`buildConceptArticle` sections: `Overview`, `Occurrence`, `Related Concepts`, `See also`. The Occurrence section lists instances in the home galaxy for the given seed, found by scanning `generateGalaxyDetail(getUniverseSector(0, 0, seed).galaxies[0])` for values matching the concept. Cap at 20 links. If no instances, include the paragraph `No instances were recorded in the sampled galaxy.` and leave links empty.
+`buildConceptArticle` sections: `Overview`, `Occurrence`, `Related Concepts`, `See also`. Occurrences are sampled across a bounded 5×5 sector neighborhood and capped at 20 links. Morphology concepts scan galaxy metadata directly; other concept kinds sample up to 12 galaxies, taking at most four matches per galaxy. Include sector coordinates in morphology link titles and use a scope-accurate paragraph.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1572,7 +1572,7 @@ git commit -m "feat: add Wikipedia-style shell, main page, and seed settings"
 
 **ArticlePage:** parses `entityPath`, resolves it, builds the article, records the visit, and renders `ArticleView`. On failure renders `NotFoundPage`.
 
-**Figure:** calls `render(spec)` in `useEffect`, stores the data URL in state, and renders `<figure><img src=... alt=... /><figcaption>...</figcaption></figure>`. Until ready, render a gray placeholder with the alt text. Use static rendering only.
+**Figure:** renders galaxy, system, and planet surface maps as interactive canvases. Apply pan and zoom within the canvas render so the scene is redrawn at 2× pixel density, constrain movement to the viewport, and limit zoom to 12×. Map targets show previews and navigate to their canonical articles. Planet globes use a textured 3D sphere projection with pointer rotation. Other figures retain image rendering and captions. Deduplicate figures by entity path and kind across the article and its sections.
 
 **Categories:** implement:
 - `gazetteer` scope: `galaxies-by-morphology`, `galaxies-by-age`, `galaxies-by-star-count`.
@@ -1777,7 +1777,7 @@ Check each item in the in-app browser:
 6. `/wiki/concept/planet-type/gas-giant` shows occurrences and links back to instances.
 7. `/search?q=Zel` returns galaxy results from the gazetteer.
 8. `/special/all-pages`, `/special/recent`, `/random`, and a category page render without console errors.
-9. Mobile width: sidebar collapses, infobox stacks, figures fit.
+9. Mobile width: navigation remains usable, infobox stacks, figures fit and retain bounded pan/zoom.
 10. Console has no errors.
 
 - [ ] **Step 5: Commit**
@@ -1791,7 +1791,7 @@ git commit -m "chore: remove explorer shell and add wiki hosting fallbacks"
 
 ## Self-Review Notes
 
-- Spec coverage: every design section maps to a task. Settings, infinite seed-scoped routes, concept articles, derived entities, static figures, categories, search, visited pages, main page, and cleanup are covered.
+- Spec coverage: every design section maps to a task. Settings, infinite seed-scoped routes, concept articles, derived entities, static figures with bounded pan/zoom, categories, search, visited pages, main page, and cleanup are covered.
 - Review Focus tests live in Tasks 3, 4, 5, 12.
 - Type names are consistent across tasks: `WikiEntityId`, `ConceptId`, `ResolvedEntity`, `Article`, `FigureSpec`, `GazetteerEntry`, `VisitedEntry`, `SearchResult`, `CategoryResult`.
 - Left-to-builder items from the spec are either assigned to tasks (concept registry, industry derivation, figures, settings) or intentionally deferred (View source, mobile polish, precise template copy).

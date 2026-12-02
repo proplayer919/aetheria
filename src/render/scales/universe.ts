@@ -1,4 +1,4 @@
-import type { ExplorerState } from "../../types";
+import type { ExplorerState, UniverseSector } from "../../types";
 import { UNIVERSE_SECTOR_SIZE, getUniverseSector } from "../../universe/sectors";
 
 export function renderUniverseScale(ctx: CanvasRenderingContext2D, w: number, h: number, state: ExplorerState): void {
@@ -16,32 +16,76 @@ export function renderUniverseScale(ctx: CanvasRenderingContext2D, w: number, h:
   const maxSx = Math.floor((worldCenterX + halfW) / UNIVERSE_SECTOR_SIZE) + 1;
   const minSy = Math.floor((worldCenterY - halfH) / UNIVERSE_SECTOR_SIZE) - 1;
   const maxSy = Math.floor((worldCenterY + halfH) / UNIVERSE_SECTOR_SIZE) + 1;
+  const sectors: UniverseSector[] = [];
 
   for (let sy = minSy; sy <= maxSy; sy++) {
     for (let sx = minSx; sx <= maxSx; sx++) {
-      const sector = getUniverseSector(sx, sy, state.masterSeed);
+      sectors.push(getUniverseSector(sx, sy, state.masterSeed));
+    }
+  }
 
-      ctx.strokeStyle = "rgba(51, 65, 85, 0.14)";
-      ctx.lineWidth = 1 / Math.max(0.1, state.camera.zoom);
-      ctx.strokeRect(sx * UNIVERSE_SECTOR_SIZE, sy * UNIVERSE_SECTOR_SIZE, UNIVERSE_SECTOR_SIZE, UNIVERSE_SECTOR_SIZE);
+  const populatedSectors = sectors.filter((sector) => sector.galaxies.length > 0);
+  const populatedKeys = new Set(populatedSectors.map((sector) => `${sector.sx},${sector.sy}`));
+  for (const sector of populatedSectors) {
+    const centerX = (sector.sx + 0.5) * UNIVERSE_SECTOR_SIZE;
+    const centerY = (sector.sy + 0.5) * UNIVERSE_SECTOR_SIZE;
+    const clusterRadius = 42;
+    ctx.strokeStyle = "rgba(129, 140, 248, 0.28)";
+    ctx.lineWidth = 1.5 / state.camera.zoom;
+    ctx.setLineDash([5 / state.camera.zoom, 4 / state.camera.zoom]);
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, clusterRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.11)";
-      ctx.lineWidth = 22;
-      ctx.lineCap = "round";
+    state.hoverTargets.push({
+      type: "galacticCluster",
+      x: w / 2 + state.camera.x + centerX * state.camera.zoom,
+      y: h / 2 + state.camera.y + centerY * state.camera.zoom,
+      radius: clusterRadius * state.camera.zoom,
+      title: `Galactic Cluster ${sector.sx}, ${sector.sy}`,
+      sub: `${sector.galaxies.length} mapped galaxies in this sector group`,
+      sectorX: sector.sx,
+      sectorY: sector.sy,
+    });
+
+    for (const axis of ["east", "north"] as const) {
+      const nextSx = sector.sx + Number(axis === "east");
+      const nextSy = sector.sy + Number(axis === "north");
+      if (!populatedKeys.has(`${nextSx},${nextSy}`)) continue;
+
+      const endX = (nextSx + 0.5) * UNIVERSE_SECTOR_SIZE;
+      const endY = (nextSy + 0.5) * UNIVERSE_SECTOR_SIZE;
+      ctx.strokeStyle = "rgba(129, 140, 248, 0.2)";
+      ctx.lineWidth = 1.5 / state.camera.zoom;
       ctx.beginPath();
-      sector.galaxies.forEach((g, idx) => {
-        if (idx === 0) ctx.moveTo(g.x, g.y);
-        else ctx.lineTo(g.x, g.y);
+      ctx.moveTo(centerX, centerY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      state.hoverTargets.push({
+        type: "filament",
+        x: w / 2 + state.camera.x + ((centerX + endX) / 2) * state.camera.zoom,
+        y: h / 2 + state.camera.y + ((centerY + endY) / 2) * state.camera.zoom,
+        radius: 14 * state.camera.zoom,
+        title: `Filament ${sector.sx}, ${sector.sy} to ${nextSx}, ${nextSy}`,
+        sub: "Connects neighboring populated galactic sectors",
+        sectorX: sector.sx,
+        sectorY: sector.sy,
+        filamentAxis: axis,
       });
-      ctx.stroke();
+    }
+  }
 
-      ctx.strokeStyle = "rgba(129, 140, 248, 0.22)";
-      ctx.lineWidth = 2;
-      ctx.stroke();
+  for (const sector of sectors) {
+    const { sx, sy } = sector;
+    ctx.strokeStyle = "rgba(51, 65, 85, 0.14)";
+    ctx.lineWidth = 1 / Math.max(0.1, state.camera.zoom);
+    ctx.strokeRect(sx * UNIVERSE_SECTOR_SIZE, sy * UNIVERSE_SECTOR_SIZE, UNIVERSE_SECTOR_SIZE, UNIVERSE_SECTOR_SIZE);
 
-      sector.galaxies.forEach((g) => {
-        const isSelected = state.activeGalaxyMeta && g.uid === state.activeGalaxyMeta.uid;
-        const r = Math.max(36, g.radiusKpc * 1.35);
+    sector.galaxies.forEach((g) => {
+      const isSelected = state.activeGalaxyMeta && g.uid === state.activeGalaxyMeta.uid;
+      const r = Math.max(36, g.radiusKpc * 1.35);
 
         const halo = ctx.createRadialGradient(g.x, g.y, 2, g.x, g.y, r * 1.75);
         halo.addColorStop(0, `hsla(${g.colorHue}, 90%, 76%, 0.72)`);
@@ -119,8 +163,7 @@ export function renderUniverseScale(ctx: CanvasRenderingContext2D, w: number, h:
           title: `${g.name} (${g.morphology})`,
           sub: `Diameter ${(g.radiusKpc * 2).toFixed(1)} kpc • ~${g.starCountBillions}B Stars • Click or Zoom in to enter`,
         });
-      });
-    }
+    });
   }
 
   ctx.restore();

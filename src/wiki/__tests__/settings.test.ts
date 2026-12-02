@@ -14,6 +14,7 @@ function memory(initial: Record<string, string> = {}): SeedStorage & { values: M
     values,
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
   };
 }
 

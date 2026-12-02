@@ -17,8 +17,8 @@ export function renderBiomeScale(ctx: CanvasRenderingContext2D, w: number, h: nu
   ctx.translate(w / 2 + state.camera.x, h / 2 + state.camera.y);
   ctx.scale(state.camera.zoom, state.camera.zoom);
 
-  const viewW = Math.min(w * 0.88, 760);
-  const viewH = Math.min(h * 0.82, 470);
+  const viewW = w * 0.96;
+  const viewH = h * 0.96;
   const left = -viewW / 2;
   const top = -viewH / 2;
 
@@ -87,6 +87,7 @@ export function renderBiomeScale(ctx: CanvasRenderingContext2D, w: number, h: nu
     const screenY = h / 2 + state.camera.y + my * state.camera.zoom;
     state.hoverTargets.push({
       type: "strataMineral",
+      id: idx,
       x: screenX,
       y: screenY,
       radius: 22 * Math.sqrt(Math.max(0.3, state.camera.zoom)),
@@ -154,6 +155,8 @@ export function renderBiomeScale(ctx: CanvasRenderingContext2D, w: number, h: nu
         const screenY = h / 2 + state.camera.y + py * state.camera.zoom;
         state.hoverTargets.push({
           type: "fauna",
+          id: 0,
+          speciesKind: "prey",
           x: screenX,
           y: screenY,
           radius: 24 * Math.sqrt(Math.max(0.3, state.camera.zoom)),
@@ -190,6 +193,8 @@ export function renderBiomeScale(ctx: CanvasRenderingContext2D, w: number, h: nu
       const screenY = h / 2 + state.camera.y + prY * state.camera.zoom;
       state.hoverTargets.push({
         type: "fauna",
+        id: 0,
+        speciesKind: "predator",
         x: screenX,
         y: screenY,
         radius: 26 * Math.sqrt(Math.max(0.3, state.camera.zoom)),
@@ -232,7 +237,7 @@ export function renderBiomeScale(ctx: CanvasRenderingContext2D, w: number, h: nu
     ctx.fillStyle = "#fda4af";
     ctx.font = `700 ${Math.max(8.5, 10 / Math.sqrt(Math.max(0.3, state.camera.zoom)))}px Inter, sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText(`⌂ ${st.name} (Zoom In)`, sx, sy + 44);
+    ctx.fillText(`⌂ ${st.name}`, sx, sy + 44);
 
     const screenX = w / 2 + state.camera.x + sx * state.camera.zoom;
     const screenY = h / 2 + state.camera.y + sy * state.camera.zoom;
@@ -243,24 +248,9 @@ export function renderBiomeScale(ctx: CanvasRenderingContext2D, w: number, h: nu
       y: screenY,
       radius: 34 * Math.sqrt(Math.max(0.3, state.camera.zoom)),
       title: `Settlement: ${st.name} (${st.role})`,
-      sub: `${st.urbanPlan} • Pop ~${st.population.toLocaleString()} • Click or Zoom in to see Buildings`,
+      sub: `${st.urbanPlan} • Pop ~${st.population.toLocaleString()} • ${st.buildings.length} buildings`,
     });
   });
-
-  ctx.fillStyle = "rgba(2, 6, 23, 0.82)";
-  ctx.fillRect(left + 12, top + 12, 365, 46);
-  ctx.strokeStyle = "rgba(34, 211, 238, 0.38)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(left + 12, top + 12, 365, 46);
-
-  ctx.fillStyle = "#67e8f9";
-  ctx.font = "700 12px Inter, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(`TOP-DOWN SURVEY // ${biome.name} (${biome.kind})`, left + 22, top + 30);
-
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "10.5px JetBrains Mono, monospace";
-  ctx.fillText(`Elev: ${biome.elevation} • Temp: ${biome.tempK}K • Bedrock: ${p.geology.rocks[0]?.name || "Basalt"}`, left + 22, top + 46);
 
   ctx.restore();
 
