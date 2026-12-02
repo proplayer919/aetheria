@@ -161,7 +161,7 @@ export function deriveIndustries(galaxy: GalaxyDetail): DerivedIndustry[] {
   }
 
   for (const culture of galaxy.cultures) {
-    const controlledSystemIds = new Set(culture.systemIds);
+    const controlledSystemIds = new Set(culture.sampleSystemIds);
     for (const system of galaxy.systems) {
       if (!controlledSystemIds.has(system.id)) continue;
 

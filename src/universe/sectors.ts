@@ -33,6 +33,11 @@ export function getUniverseSector(sx: number, sy: number, masterSeed: number): U
     const radiusKpc = randRange(gSeed, 4, 24, 68);
     const ageGyr = morph === "Elliptical" ? randRange(gSeed, 5, 10.8, 13.4) : randRange(gSeed, 5, 6.8, 12.4);
     const name = `${pick(prefixes, gSeed, 6)}-${(gSeed % 8999) + 1000}`;
+    const starCountBillions = Math.round(radiusKpc * randRange(gSeed, 13, 4.5, 11.2));
+    const metallicity = Math.max(
+      0.1,
+      Math.min(2.5, 0.35 + 0.55 * (ageGyr / 13.4) * (morph === "Elliptical" ? 1.15 : 1) + randRange(gSeed, 14, -0.12, 0.12)),
+    );
 
     galaxies.push({
       uid: `${sx}_${sy}_${i}`,
@@ -50,7 +55,8 @@ export function getUniverseSector(sx: number, sy: number, masterSeed: number): U
       tilt: randRange(gSeed, 10, 0.68, 1.0),
       rotationAngle: randRange(gSeed, 11, 0, Math.PI * 2),
       colorHue: randInt(gSeed, 12, 195, 295),
-      starCountBillions: Math.round(radiusKpc * randRange(gSeed, 13, 4.5, 11.2)),
+      starCountBillions,
+      metallicity: +metallicity.toFixed(3),
     });
   }
 

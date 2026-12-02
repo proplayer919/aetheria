@@ -23,7 +23,7 @@ export function LanguageTranslator({ galaxy, articleLanguageId }: LanguageTransl
     return [
       { id: "english", label: "English", language: null },
       ...galaxy.cultures.map((culture) => {
-        const systems = culture.systemIds
+        const systems = culture.sampleSystemIds
           .map((systemId) => systemNames.get(systemId))
           .filter((name): name is string => name !== undefined);
         const location = systems.length > 0

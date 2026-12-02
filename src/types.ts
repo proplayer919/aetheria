@@ -51,7 +51,7 @@ export interface GalaxyMeta {
   rotationAngle: number;
   colorHue: number;
   starCountBillions: number;
-  metallicity?: number;
+  metallicity: number;
 }
 
 export interface UniverseSector {
@@ -75,6 +75,7 @@ export interface Race {
   systemCount: number;
   homeSystemId: number | null;
   homePlanetId: number | null;
+  extinct: boolean;
 }
 
 export interface Ethos {
@@ -141,9 +142,8 @@ export interface Culture {
   language: AlienLanguage;
   centerX: number;
   centerY: number;
-  systemIds: number[];
-  systemCount?: number;
-  sampleSystemIds?: number[];
+  systemCount: number;
+  sampleSystemIds: number[];
 }
 
 export interface SpectralClass {
@@ -432,6 +432,8 @@ export interface StarCluster {
   y: number;
   radius: number;
   seed: number;
+  memberCount?: number;
+  sampleSystemIds?: number[];
 }
 
 export interface BackgroundStar {
@@ -452,7 +454,7 @@ export interface GalaxyDetail {
   starField: BackgroundStar[];
   systems: StarSystem[];
   clusters: StarCluster[];
-  catalog?: unknown;
+  catalogTotal: number;
   centralBlackHole?: CompactObject;
   nebulae?: Nebula[];
 }

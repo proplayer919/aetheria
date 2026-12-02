@@ -16,7 +16,7 @@ import type {
 } from "../types";
 import { AlienLanguage } from "../xenology/AlienLanguage";
 import { RACE_PALETTES } from "./catalog";
-import { generateStarSystem } from "./generateStarSystem";
+import { createSystemCatalog, type SystemCatalog } from "./systemCatalog";
 
 const galaxyDetailCache = new Map<number, GalaxyDetail>();
 
@@ -243,40 +243,24 @@ export function clearGalaxyCache(): void {
   galaxyDetailCache.clear();
 }
 
-function generateStarClusters(galaxySeed: number, systems: StarSystem[]): StarCluster[] {
-  const candidates = systems
-    .map((system) => ({
-      system,
-      density: systems.filter((other) =>
-        Math.hypot(system.x - other.x, system.y - other.y) <= 48,
-      ).length,
-      tieBreaker: hashSeed(galaxySeed, 8100 + system.id),
-    }))
-    .sort((left, right) =>
-      right.density - left.density || left.tieBreaker - right.tieBreaker,
-    );
-  const selected: StarSystem[] = [];
+function generateStarClusters(galaxySeed: number, catalog: SystemCatalog): StarCluster[] {
+  const sampleIds = catalog.sample(24, hashSeed(galaxySeed, 8000));
   const clusters: StarCluster[] = [];
 
-  for (let clusterId = 0; clusterId < 24; clusterId++) {
-    const unused = candidates.filter(({ system }) =>
-      !selected.some((chosen) => chosen.id === system.id),
-    );
-    const candidate = unused.find(({ system }) =>
-      selected.every((chosen) => Math.hypot(chosen.x - system.x, chosen.y - system.y) >= 54),
-    ) ?? unused[0];
-    if (!candidate) break;
-
-    const { system } = candidate;
-    selected.push(system);
+  for (let clusterId = 0; clusterId < sampleIds.length; clusterId++) {
+    const stub = catalog.stub(sampleIds[clusterId]);
+    if (!stub) continue;
     const clusterSeed = hashSeed(galaxySeed, 8000 + clusterId);
     const isGlobular = clusterId < 9;
+    const radius = isGlobular ? randRange(clusterSeed, 3, 22, 36) : randRange(clusterSeed, 3, 28, 48);
     clusters.push({
       type: isGlobular ? "Globular Cluster" : "Open H-II Nebula Cluster",
-      x: system.x,
-      y: system.y,
-      radius: isGlobular ? randRange(clusterSeed, 3, 22, 36) : randRange(clusterSeed, 3, 28, 48),
+      x: stub.x,
+      y: stub.y,
+      radius,
       seed: clusterSeed,
+      memberCount: catalog.countInRadius(stub.x, stub.y, radius),
+      sampleSystemIds: catalog.idsInRadius(stub.x, stub.y, radius, 16, clusterSeed),
     });
   }
 
@@ -393,6 +377,7 @@ export function generateGalaxyDetail(galaxyMeta: GalaxyMeta): GalaxyDetail {
       systemCount: 0,
       homeSystemId: null,
       homePlanetId: null,
+      extinct: false,
     };
 
     const numCultures = randInt(rSeed, 14, 1, 3);
@@ -427,7 +412,8 @@ export function generateGalaxyDetail(galaxyMeta: GalaxyMeta): GalaxyDetail {
         language: lang,
         centerX: Math.cos(cAngle) * cDist,
         centerY: Math.sin(cAngle) * cDist * galaxyMeta.tilt,
-        systemIds: [],
+        systemCount: 0,
+        sampleSystemIds: [],
       };
 
       raceObj.cultureIds.push(cultureObj.id);
@@ -451,131 +437,67 @@ export function generateGalaxyDetail(galaxyMeta: GalaxyMeta): GalaxyDetail {
   const currencies = generateCurrencies(gSeed, cultures);
   const reckonings = generateReckonings(gSeed, cultures);
 
-  const starField: BackgroundStar[] = [];
-  const bgStarColors = ["#9bb0ff", "#cad7ff", "#f8f7ff", "#fff4ea", "#ffd2a1", "#ffcc6f"];
-  for (let i = 0; i < 4200; i++) {
-    const stSeed = hashSeed(gSeed, 20000 + i);
-    let sx = 0;
-    let sy = 0;
-    if (galaxyMeta.morphology.includes("Spiral")) {
-      const isBulge = randFloat(stSeed, 1) < 0.2;
-      if (isBulge) {
-        const rad = Math.pow(randFloat(stSeed, 2), 1.55) * 145;
-        const ang = randRange(stSeed, 3, 0, Math.PI * 2);
-        sx = Math.cos(ang) * rad;
-        sy = Math.sin(ang) * rad * galaxyMeta.tilt;
-      } else {
-        const armIdx = i % Math.max(1, galaxyMeta.armCount);
-        const t = Math.pow(randFloat(stSeed, 2), 0.72);
-        const r = 45 + t * (galWorldRadius - 45);
-        const spiralTwist = t * 4.1 + armIdx * ((Math.PI * 2) / Math.max(1, galaxyMeta.armCount));
-        const scatter = randRange(stSeed, 3, -0.45, 0.45) * (1 - t * 0.25);
-        sx = Math.cos(spiralTwist + scatter) * r;
-        sy = Math.sin(spiralTwist + scatter) * r * galaxyMeta.tilt;
-      }
-    } else if (galaxyMeta.morphology === "Elliptical") {
-      const r = Math.pow(randFloat(stSeed, 2), 1.65) * galWorldRadius;
-      const ang = randRange(stSeed, 3, 0, Math.PI * 2);
-      sx = Math.cos(ang) * r;
-      sy = Math.sin(ang) * r * 0.78;
-    } else {
-      const clump = hashSeed(gSeed, i % 7);
-      const cx = randRange(clump, 1, -340, 340);
-      const cy = randRange(clump, 2, -260, 260);
-      sx = cx + randRange(stSeed, 3, -190, 190);
-      sy = cy + randRange(stSeed, 4, -190, 190);
-    }
+  const catalog = createSystemCatalog({
+    meta: galaxyMeta,
+    worldRadius: galWorldRadius,
+    races,
+    cultures,
+  });
 
-    starField.push({
-      x: sx,
-      y: sy,
-      size: randFloat(stSeed, 5) > 0.85 ? 1.8 : 1.1,
-      color: pick(bgStarColors, stSeed, 6),
-      alpha: randRange(stSeed, 7, 0.25, 0.85),
-    });
+  for (const race of races) {
+    const candidates = catalog.nearestSystems(
+      race.cradleX,
+      race.cradleY,
+      512,
+      galWorldRadius * 0.15,
+      (system) => system.planets.some((planet) => !planet.isBelt && planet.hasBiosphere),
+    );
+    const homeId = candidates[0];
+    const homeSys = homeId !== undefined ? catalog.resolveSystem(homeId) : null;
+    const homePlanet = homeSys?.planets.find((planet) => !planet.isBelt && planet.hasBiosphere) ?? null;
+    if (homeSys && homePlanet) {
+      race.homeSystemId = homeSys.id;
+      race.homePlanetId = homePlanet.id;
+      race.cradleX = homeSys.x;
+      race.cradleY = homeSys.y;
+      race.extinct = false;
+    } else {
+      race.homeSystemId = null;
+      race.homePlanetId = null;
+      race.extinct = true;
+    }
+  }
+
+  for (const culture of cultures) {
+    const race = races[culture.raceId];
+    if (!race) continue;
+    culture.systemCount = catalog.countInRadius(culture.centerX, culture.centerY, race.influenceRadius);
+    culture.sampleSystemIds = catalog.idsInRadius(culture.centerX, culture.centerY, race.influenceRadius, 32, culture.seed);
+  }
+  for (const race of races) {
+    race.systemCount = race.cultureIds.reduce((sum, cid) => sum + (cultures[cid]?.systemCount ?? 0), 0);
+  }
+
+  const clusters = generateStarClusters(gSeed, catalog);
+
+  const transitionalIds = new Set<number>();
+  for (const race of races) {
+    if (race.homeSystemId !== null) transitionalIds.add(race.homeSystemId);
+  }
+  for (const cluster of clusters) {
+    for (const id of cluster.sampleSystemIds ?? []) {
+      if (transitionalIds.size < 512) transitionalIds.add(id);
+    }
+  }
+  for (const id of catalog.sample(240, galaxyMeta.seed)) {
+    if (transitionalIds.size < 512) transitionalIds.add(id);
   }
 
   const systems: StarSystem[] = [];
-  const totalSystems = 220;
-
-  for (let sIdx = 0; sIdx < totalSystems; sIdx++) {
-    const sSeed = hashSeed(gSeed, 5000 + sIdx);
-    let sx = 0;
-    let sy = 0;
-    let region = "Galactic Disk";
-
-    if (sIdx < raceCount) {
-      const r = races[sIdx];
-      sx = r.cradleX;
-      sy = r.cradleY;
-      region = "Cradle Sector";
-    } else if (galaxyMeta.morphology.includes("Spiral")) {
-      const isBulge = randFloat(sSeed, 1) < 0.16;
-      if (isBulge) {
-        const rad = Math.pow(randFloat(sSeed, 2), 1.4) * 130;
-        const ang = randRange(sSeed, 3, 0, Math.PI * 2);
-        sx = Math.cos(ang) * rad;
-        sy = Math.sin(ang) * rad * galaxyMeta.tilt;
-        region = "Galactic Bulge";
-      } else {
-        const armIdx = sIdx % Math.max(1, galaxyMeta.armCount);
-        const t = Math.pow(randFloat(sSeed, 2), 0.72);
-        const r = 55 + t * (galWorldRadius - 75);
-        const spiralTwist = t * 4.1 + armIdx * ((Math.PI * 2) / Math.max(1, galaxyMeta.armCount));
-        const scatter = randRange(sSeed, 3, -0.35, 0.35) * (1 - t * 0.3);
-        sx = Math.cos(spiralTwist + scatter) * r;
-        sy = Math.sin(spiralTwist + scatter) * r * galaxyMeta.tilt;
-        region = `Spiral Arm ${armIdx + 1}`;
-      }
-    } else if (galaxyMeta.morphology === "Elliptical") {
-      const r = Math.pow(randFloat(sSeed, 2), 1.55) * (galWorldRadius - 40);
-      const ang = randRange(sSeed, 3, 0, Math.PI * 2);
-      sx = Math.cos(ang) * r;
-      sy = Math.sin(ang) * r * 0.78;
-      region = "Spheroid Halo";
-    } else {
-      const clump = hashSeed(gSeed, sIdx % 6);
-      const cx = randRange(clump, 1, -320, 320);
-      const cy = randRange(clump, 2, -250, 250);
-      sx = cx + randRange(sSeed, 3, -170, 170);
-      sy = cy + randRange(sSeed, 4, -170, 170);
-      region = "Starburst Knot";
-    }
-
-    let assignedCulture: Culture | null = null;
-    let minDist = Infinity;
-    if (sIdx < raceCount) {
-      assignedCulture = cultures.find((c) => c.raceId === sIdx && c.isAncestral) || null;
-    } else {
-      for (const c of cultures) {
-        const race = races[c.raceId];
-        const d = Math.hypot(sx - c.centerX, sy - c.centerY);
-        if (d <= race.influenceRadius && d < minDist) {
-          minDist = d;
-          assignedCulture = c;
-        }
-      }
-    }
-
-    const metallicity = region === "Galactic Bulge" ? randRange(sSeed, 5, 0.85, 1.35) : randRange(sSeed, 5, 0.45, 1.15);
-
-    const sys = generateStarSystem(sIdx, sSeed, sx, sy, region, metallicity, assignedCulture, sIdx < raceCount);
-
-    if (assignedCulture && sys.cultureId !== null) {
-      assignedCulture.systemIds.push(sIdx);
-      races[assignedCulture.raceId].systemCount++;
-      if (sIdx < raceCount) {
-        races[assignedCulture.raceId].homeSystemId = sIdx;
-        const homeP =
-          sys.planets.find((p) => p.hasBiosphere && !p.isBelt) || sys.planets.find((p) => !p.isBelt) || sys.planets[0];
-        races[assignedCulture.raceId].homePlanetId = homeP ? homeP.id : 0;
-      }
-    }
-
-    systems.push(sys);
+  for (const id of transitionalIds) {
+    const sys = catalog.resolveSystem(id);
+    if (sys) systems.push(sys);
   }
-
-  const clusters = generateStarClusters(gSeed, systems);
 
   const detail: GalaxyDetail = {
     meta: galaxyMeta,
@@ -584,9 +506,10 @@ export function generateGalaxyDetail(galaxyMeta: GalaxyMeta): GalaxyDetail {
     cultures,
     currencies,
     reckonings,
-    starField,
+    starField: [],
     systems,
     clusters,
+    catalogTotal: catalog.total,
   };
 
   if (galaxyDetailCache.size > 16) {

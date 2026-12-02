@@ -333,7 +333,7 @@ export function buildCultureArticle(entity: ResolvedEntity): Article {
   const galaxy = entity.galaxy;
   if (!galaxy) throw new Error("Expected galaxy data for culture");
   const race = galaxy.races.find((candidate) => candidate.id === culture.raceId);
-  const systems = culture.systemIds
+  const systems = culture.sampleSystemIds
     .map((systemId) => galaxy.systems.find((system) => system.id === systemId))
     .filter((system): system is StarSystem => system !== undefined);
   const industries = industriesForCulture(galaxy, culture.id);
