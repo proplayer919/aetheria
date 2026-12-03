@@ -183,6 +183,7 @@ export function createMineralAtomModel(formula: string, crystalSystem: string): 
     color: ELEMENT_COLORS[element] ?? "#a8a8a8",
     radius: ELEMENT_RADII[element] ?? 0.3,
   }));
+
   const cellVectors = latticeVectors(crystalSystem);
   const atoms: MineralAtom[] = [];
   let index = 1;

@@ -9,7 +9,7 @@ import {
 import type { FigureSpec } from "../content/types";
 import { renderFigure } from "../figures/render";
 import { CanvasFigure } from "./CanvasFigure";
-import { MineralCrystalFigure } from "./MineralCrystalFigure";
+import { MineralCompositionFigure } from "./MineralCompositionFigure";
 import {
   clampFigureView,
   MAX_FIGURE_SCALE,
@@ -27,7 +27,7 @@ interface FigureProps {
 export function Figure(props: FigureProps) {
   const { spec, className = "article-figure" } = props;
   if (!props.render && spec.kind === "mineral") {
-    return <MineralCrystalFigure spec={spec} className={className} />;
+    return <MineralCompositionFigure spec={spec} className={className} />;
   }
   if (
     !props.render &&

@@ -1101,80 +1101,79 @@ input:focus-visible {
   touch-action: none;
 }
 
-.mineral-crystal-stage {
-  position: relative;
-  width: 100%;
-  min-height: 240px;
-  aspect-ratio: 16 / 9;
+.mineral-composition-stage {
   overflow: hidden;
+  padding: 12px;
   border-radius: 4px;
   background: var(--surface-soft);
 }
 
-.mineral-crystal-canvas-host {
-  position: absolute;
-  inset: 0;
-}
-
-.mineral-crystal-canvas-host canvas {
+.mineral-composition-diagram {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  font-family: inherit;
 }
 
-.mineral-crystal-issue {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  padding: 16px;
-  color: var(--text-secondary);
-  text-align: center;
-}
-
-.mineral-crystal-composition {
-  padding: 12px 16px 16px;
-  border-top: 1px solid var(--line);
-}
-
-.mineral-crystal-composition > p:first-child {
-  margin: 0 0 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
+.mineral-composition-title {
+  fill: var(--text-primary);
+  font-size: 20px;
   font-weight: 600;
 }
 
-.mineral-crystal-composition ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.mineral-composition-subtitle {
+  fill: var(--text-secondary);
+  font-size: 14px;
 }
 
-.mineral-crystal-composition li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
+.mineral-composition-key,
+.mineral-composition-count {
+  fill: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.mineral-element-marker {
-  width: 10px;
-  height: 10px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
+.mineral-composition-element {
+  font-size: 16px;
+  font-weight: 700;
 }
 
-.mineral-crystal-note {
+.mineral-composition-connection {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+.mineral-composition-atom {
+  stroke-width: 2;
+}
+
+.mineral-composition-atom-label {
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+  text-anchor: middle;
+}
+
+.mineral-composition-note,
+.mineral-composition-error {
   margin: 8px 0 0;
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 16px;
+}
+
+.mineral-composition-error {
+  padding: 16px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+}
+
+.mineral-composition-stage .mineral-composition-note:first-of-type {
+  margin-top: 12px;
+}
+
+.mineral-composition-figure figcaption {
+  margin-top: 8px;
 }
 
 .figure-placeholder {

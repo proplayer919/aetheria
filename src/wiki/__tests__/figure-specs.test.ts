@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { getSystemCatalog } from "../../galaxy/systemCatalog";
+import { createMineralAtomModel } from "../mineralComposition";
 import { parsePath } from "../ids";
 import { resolveEntity } from "../resolve";
 import {
@@ -9,6 +12,7 @@ import {
   figureSpecsForEntity,
 } from "../figures/specs";
 import { renderFigure } from "../figures/render";
+import { Figure } from "../ui/Figure";
 import { rotateGlobePoint } from "../../render/scales/planet";
 
 function entity(path: string) {
@@ -31,6 +35,22 @@ describe("figure specs", () => {
   it("gives a planet map and globe", () => {
     const specs = figureSpecsForEntity(entity("42077/g/0/0/0/sys/0/pl/0"));
     expect(specs.map((spec) => spec.kind)).toEqual(["planet-map", "planet-globe"]);
+  });
+
+  it("renders a 2D chemistry diagram with one labeled node per formula atom", () => {
+    const mineral = entity("42077/g/0/0/0/sys/0/pl/0/geo/min/0");
+    const [spec] = figureSpecsForEntity(mineral);
+    if (!spec || !("formula" in mineral.payload)) throw new Error("expected a mineral figure");
+    const model = createMineralAtomModel(
+      mineral.payload.formula,
+      mineral.payload.crystalSystem,
+    );
+    const html = renderToStaticMarkup(createElement(Figure, { spec }));
+
+    expect(html).toContain("<svg");
+    expect(html).not.toContain("Three-dimensional");
+    expect(html.match(/class="mineral-composition-atom"/g)).toHaveLength(model.atoms.length);
+    expect(html).toContain("Connections and spacing are illustrative");
   });
 
   it("rotates globe surface points in three dimensions", () => {
