@@ -35,17 +35,6 @@ export function rotateGlobePoint(
   };
 }
 
-export function rotateGlobeFromDrag(
-  rotation: { x: number; y: number },
-  deltaX: number,
-  deltaY: number,
-): { x: number; y: number } {
-  return {
-    x: rotation.x - deltaX * 0.6,
-    y: Math.max(-85, Math.min(85, rotation.y - deltaY * 0.6)),
-  };
-}
-
 function globeBuffer(texture: HTMLCanvasElement, resolution: number): GlobeTextureBuffer | null {
   let buffer = globeTextureBuffers.get(texture);
   if (!buffer) {

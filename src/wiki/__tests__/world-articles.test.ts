@@ -184,4 +184,14 @@ describe("world articles", () => {
     expect(resolvedCurrency?.id.kind).toBe("currency");
     expect(resolvedCurrency?.title).toBe(currencyLink?.title);
   });
+
+  it("shows the real mineral species name alongside its generated name and formula", () => {
+    const path = "42077/g/0/0/0/sys/0/pl/0/geo/min/0";
+    const mineral = entity(path).payload;
+    if (!("speciesName" in mineral)) throw new Error("expected a mineral");
+    const article = buildMineralArticle(entity(path));
+
+    expect(article.infobox.find((row) => row.label === "Species")?.value).toBe(mineral.speciesName);
+    expect(article.infobox.find((row) => row.label === "Formula")?.value).toBe(mineral.formula);
+  });
 });

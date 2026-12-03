@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { clampFigureView, unprojectFigurePoint, zoomFigureView } from "../ui/figureViewport";
+import {
+  clampFigureView,
+  MAX_GALAXY_FIGURE_SCALE,
+  unprojectFigurePoint,
+  zoomFigureView,
+} from "../ui/figureViewport";
 
 describe("figure viewport bounds", () => {
   const image = { width: 400, height: 200 };
@@ -47,5 +52,17 @@ describe("figure viewport bounds", () => {
         viewport,
       ),
     ).toEqual({ x: 80, y: 60 });
+  });
+
+  it("allows galaxy maps to zoom far enough to resolve catalog systems", () => {
+    const zoomed = zoomFigureView(
+      { scale: MAX_GALAXY_FIGURE_SCALE / 2, x: 0, y: 0 },
+      MAX_GALAXY_FIGURE_SCALE * 2,
+      { x: 150, y: 100 },
+      image,
+      viewport,
+      MAX_GALAXY_FIGURE_SCALE,
+    );
+    expect(zoomed.scale).toBe(MAX_GALAXY_FIGURE_SCALE);
   });
 });

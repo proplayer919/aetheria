@@ -257,6 +257,7 @@ export interface Rock {
 
 export interface Mineral {
   vernacularName: string;
+  speciesName: string;
   formula: string;
   crystalSystem: string;
   luster: string;

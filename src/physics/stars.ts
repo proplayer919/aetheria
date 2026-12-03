@@ -171,6 +171,33 @@ export function sampleStar(
   luminosityClass: string;
   surfaceGravity: number;
 } {
+  const appearance = starAppearanceProperties(seed, metallicity, ageGyr, forcedMassSolar);
+
+  return {
+    ...appearance,
+    surfaceGravity: surfaceGravityCgs(appearance.massSolar, appearance.radiusSolar),
+  };
+}
+
+export function sampleStarAppearance(
+  seed: number,
+  metallicity: number,
+  ageGyr: number,
+): Pick<ReturnType<typeof sampleStar>, "massSolar" | "color" | "luminosityClass"> {
+  const appearance = starAppearanceProperties(seed, metallicity, ageGyr);
+  return {
+    massSolar: appearance.massSolar,
+    color: appearance.color,
+    luminosityClass: appearance.luminosityClass,
+  };
+}
+
+function starAppearanceProperties(
+  seed: number,
+  metallicity: number,
+  ageGyr: number,
+  forcedMassSolar?: number,
+): Omit<ReturnType<typeof sampleStar>, "surfaceGravity"> {
   const massSolar = forcedMassSolar ?? sampleInitialMass(seed);
   const msLife = mainSequenceLifetimeGyr(massSolar);
   const ageFrac = ageGyr / Math.max(1e-4, msLife);
@@ -198,7 +225,6 @@ export function sampleStar(
     spectral: spec.code,
     color: spec.color,
     luminosityClass: luminosityClass(massSolar, radiusSolar),
-    surfaceGravity: surfaceGravityCgs(massSolar, radiusSolar),
   };
 }
 

@@ -27,15 +27,21 @@ export function unprojectFigurePoint(
 }
 
 export const MAX_FIGURE_SCALE = 12;
+export const MAX_GALAXY_FIGURE_SCALE = 1_000_000;
 const MIN_SCALE = 1;
 
-function boundedScale(scale: number): number {
+function boundedScale(scale: number, maxScale: number): number {
   if (!Number.isFinite(scale)) return MIN_SCALE;
-  return Math.min(MAX_FIGURE_SCALE, Math.max(MIN_SCALE, scale));
+  return Math.min(maxScale, Math.max(MIN_SCALE, scale));
 }
 
-export function clampFigureView(view: FigureView, image: FigureSize, viewport: FigureSize): FigureView {
-  const scale = boundedScale(view.scale);
+export function clampFigureView(
+  view: FigureView,
+  image: FigureSize,
+  viewport: FigureSize,
+  maxScale = MAX_FIGURE_SCALE,
+): FigureView {
+  const scale = boundedScale(view.scale, maxScale);
   const fitScale = image.width > 0 && image.height > 0 && viewport.width > 0 && viewport.height > 0
     ? Math.min(viewport.width / image.width, viewport.height / image.height)
     : 0;
@@ -57,15 +63,16 @@ export function zoomFigureView(
   anchor: FigurePoint,
   image: FigureSize,
   viewport: FigureSize,
+  maxScale = MAX_FIGURE_SCALE,
 ): FigureView {
-  const nextScale = boundedScale(scale);
-  const startingView = clampFigureView(current, image, viewport);
+  const nextScale = boundedScale(scale, maxScale);
+  const startingView = clampFigureView(current, image, viewport, maxScale);
   const pointX = anchor.x - viewport.width / 2;
   const pointY = anchor.y - viewport.height / 2;
   const imageX = (pointX - startingView.x) / startingView.scale;
   const imageY = (pointY - startingView.y) / startingView.scale;
 
-  return clampFigureView(
+  return   clampFigureView(
     {
       scale: nextScale,
       x: pointX - imageX * nextScale,
@@ -73,5 +80,6 @@ export function zoomFigureView(
     },
     image,
     viewport,
+  maxScale,
   );
 }

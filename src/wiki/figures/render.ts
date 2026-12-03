@@ -1,11 +1,11 @@
 import { getSystemCatalog } from "../../galaxy/systemCatalog";
-import { renderBiomeScale } from "../../render/scales/biome";
 import { renderGalaxyScale } from "../../render/scales/galaxy";
+import { renderBiomeScale } from "../../render/scales/biome";
 import { renderPlanetScale } from "../../render/scales/planet";
 import { renderSettlementScale } from "../../render/scales/settlement";
 import { renderSystemScale } from "../../render/scales/system";
 import { renderUniverseScale } from "../../render/scales/universe";
-import type { Geology, Mineral, SolidPlanet } from "../../types";
+import type { Geology, SolidPlanet } from "../../types";
 import type { FigureSpec } from "../content/types";
 import { parsePath } from "../ids";
 import { resolveEntity, type ResolvedEntity } from "../resolve";
@@ -36,14 +36,6 @@ function geologySvg(geology: Geology): string {
     return `<rect x="36" y="${y}" width="568" height="${bandHeight}" fill="rgb(${shade}, ${shade + 12}, ${shade + 22})" stroke="#313131"/><text x="52" y="${y + bandHeight / 2 + 5}" font-family="Poppins, sans-serif" font-size="14" fill="#ffffff">${escapeXml(rock.name)} — ${escapeXml(rock.class)}</text>`;
   }).join("");
   return svgDocument("Geological strata", contents);
-}
-
-function mineralSvg(mineral: Mineral): string {
-  const formula = escapeXml(mineral.formula);
-  const value = escapeXml(`${mineral.mohsHardness} Mohs`);
-  const color = /^#[0-9a-f]{6}$/i.test(mineral.color) ? mineral.color : "#64748b";
-  const contents = `<polygon points="320,76 414,132 414,238 320,294 226,238 226,132" fill="${color}" fill-opacity="0.35" stroke="${color}" stroke-width="8"/><path d="M320 76v218M226 132l188 106M414 132 226 238" fill="none" stroke="#313131" stroke-width="3"/><text x="320" y="326" text-anchor="middle" font-family="Poppins, sans-serif" font-size="18" fill="#ffffff">${formula} · ${value}</text>`;
-  return svgDocument(mineral.vernacularName, contents);
 }
 
 function solidPlanet(entity: ResolvedEntity): SolidPlanet | null {
@@ -88,8 +80,6 @@ function renderSvgFigure(spec: FigureSpec, entity: ResolvedEntity): string | nul
   switch (spec.kind) {
     case "geology":
       return "rocks" in entity.payload ? geologySvg(entity.payload) : null;
-    case "mineral":
-      return "formula" in entity.payload ? mineralSvg(entity.payload) : null;
     case "species":
       return speciesSvg(entity);
     case "language":

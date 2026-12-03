@@ -1,5 +1,38 @@
-import type { ExplorerState } from "../../types";
+import type { Camera, ExplorerState } from "../../types";
+import type { CatalogView } from "../../galaxy/systemCatalog";
 import { getSystemCatalog } from "../../galaxy/systemCatalog";
+
+export interface GalaxyViewTransform {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+export function galaxyFigureCamera(camera: Camera, transform: GalaxyViewTransform): Camera {
+  return {
+    x: camera.x * transform.scale + transform.x,
+    y: camera.y * transform.scale + transform.y,
+    zoom: camera.zoom * transform.scale,
+  };
+}
+
+export function galaxyCatalogView(
+  camera: Camera,
+  width: number,
+  height: number,
+  transform: GalaxyViewTransform = { scale: 1, x: 0, y: 0 },
+): CatalogView {
+  const effectiveCamera = galaxyFigureCamera(camera, transform);
+  const zoom = effectiveCamera.zoom;
+  return {
+    centreX: -effectiveCamera.x / zoom,
+    centreY: -effectiveCamera.y / zoom,
+    halfWidth: width / (2 * zoom),
+    halfHeight: height / (2 * zoom),
+    zoom,
+    budget: 6000,
+  };
+}
 
 export function renderGalaxyScale(
   ctx: CanvasRenderingContext2D,
@@ -53,17 +86,12 @@ export function renderGalaxyScale(
     ctx.restore();
   }
 
-  const ze = state.camera.zoom;
-  const budget = ze < 1.5 ? 6000 : ze < 4 ? 3000 : 1200;
-  const view = {
-    centreX: -state.camera.x / ze,
-    centreY: -state.camera.y / ze,
-    halfWidth: w / (2 * ze),
-    halfHeight: h / (2 * ze),
-    zoom: ze,
-    budget,
-  };
+  const view = galaxyCatalogView(state.camera, w, h);
   const stubs = catalog.systemsInView(view);
+  const viewHalfSpan = Math.max(1e-12, Math.min(view.halfWidth, view.halfHeight));
+  const relativeZoom = catalog.root.half / viewHalfSpan;
+  const zoomDetailBoost = Math.min(0.4, Math.log2(Math.max(1, relativeZoom)) * 0.06);
+  const zoom = Math.max(1e-6, state.camera.zoom);
   const sphereFade = Math.max(0.14, Math.min(1.0, 2.6 - state.camera.zoom * 0.3));
   if (!clusterFocus) {
     gal.races.forEach((race) => {
@@ -109,17 +137,23 @@ export function renderGalaxyScale(
   }
 
   stubs.forEach((stub) => {
+    const opacity = stub.lodOpacity ?? 1;
+    if (opacity <= 0.01) return;
     const isSelectedSys = stub.systemId === state.selectedSystemId;
     const isCradle = stub.isCradleCandidate;
 
-    const baseRadius = (isCradle ? 5.2 : stub.starCount > 1 ? 3.8 : 2.9) / Math.pow(state.camera.zoom, 0.35);
+    const screenRadius = Math.min(
+      isCradle ? 1.8 : 1.55,
+      (isCradle ? 1.35 : stub.starCount > 1 ? 1.1 : 0.9) + zoomDetailBoost,
+    );
+    const baseRadius = screenRadius / zoom;
 
     ctx.fillStyle = stub.starColor;
-    ctx.globalAlpha = isCradle ? 0.45 : 0.28;
+    ctx.globalAlpha = (isCradle ? 0.22 : 0.1) * opacity;
     ctx.beginPath();
-    ctx.arc(stub.x, stub.y, baseRadius * 2.4, 0, Math.PI * 2);
+    ctx.arc(stub.x, stub.y, baseRadius * 1.8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = 1.0;
+    ctx.globalAlpha = opacity;
 
     ctx.fillStyle = stub.starColor;
     ctx.beginPath();
@@ -135,6 +169,7 @@ export function renderGalaxyScale(
 
     if (isCradle) {
       ctx.strokeStyle = "#f8fafc";
+      ctx.globalAlpha = opacity;
       ctx.lineWidth = 1.5 / state.camera.zoom;
       ctx.beginPath();
       ctx.arc(stub.x, stub.y, baseRadius + 4.5 / state.camera.zoom, 0, Math.PI * 2);
@@ -168,10 +203,11 @@ export function renderGalaxyScale(
       id: stub.systemId,
       x: screenX,
       y: screenY,
-      radius: Math.max(9, (baseRadius + 6) * state.camera.zoom),
+      radius: Math.max(8, screenRadius + 5),
       title: `System ${stub.systemId}${isCradle ? " (Homeworld System)" : ""}`,
       sub: "Open system",
     });
+    ctx.globalAlpha = 1;
   });
 
   if (!clusterFocus) {

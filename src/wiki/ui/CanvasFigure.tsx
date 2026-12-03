@@ -15,13 +15,16 @@ import { parsePath, type WikiEntityId } from "../ids";
 import { buildFigureStateForSpec } from "../figures/specs";
 import { drawFigure } from "../figures/render";
 import { findFigureTarget, figureTargetPath } from "../figures/interactions";
-import { rotateGlobeFromDrag } from "../../render/scales/planet";
+import { galaxyFigureCamera } from "../../render/scales/galaxy";
 import { UNIVERSE_SECTOR_SIZE } from "../../universe/sectors";
 import { useLinkPreview } from "./LinkPreview";
 import { resolveEntity } from "../resolve";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
+import type { PlanetGlobeThreeRenderer } from "../../render/scales/planetGlobeThree";
 import {
   clampFigureView,
   MAX_FIGURE_SCALE,
+  MAX_GALAXY_FIGURE_SCALE,
   unprojectFigurePoint,
   zoomFigureView,
   type FigureSize,
@@ -30,13 +33,10 @@ import {
 
 type PointerDrag = {
   pointerId: number;
-  mode: "pan" | "rotate";
   x: number;
   y: number;
   viewX: number;
   viewY: number;
-  rotationX: number;
-  rotationY: number;
 };
 
 const UNIVERSE_INITIAL_SCALE = 0.52;
@@ -69,10 +69,13 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
   const [state, setState] = useState<ExplorerState | null>(null);
   const [viewport, setViewport] = useState<FigureSize>({ width: 0, height: 0 });
   const [view, setView] = useState<FigureView>({ scale: 1, x: 0, y: 0 });
-  const [rotation, setRotation] = useState({ x: 0, y: 0 });
+  const [globeRotated, setGlobeRotated] = useState(false);
   const [hoverTarget, setHoverTarget] = useState<HoverTarget | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const globeRenderer = useRef<PlanetGlobeThreeRenderer | null>(null);
+  const [globeReady, setGlobeReady] = useState(false);
+  const [globeError, setGlobeError] = useState<string | null>(null);
   const dragStart = useRef<PointerDrag | null>(null);
   const suppressClick = useRef(false);
   const targets = useRef<HoverTarget[]>([]);
@@ -80,6 +83,7 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
   const instructionsId = useId();
   const navigate = useNavigate();
   const linkPreview = useLinkPreview();
+  const maxScale = spec.kind === "galaxy" ? MAX_GALAXY_FIGURE_SCALE : MAX_FIGURE_SCALE;
 
   useEffect(() => {
     const id = parsePath(spec.entityPath);
@@ -91,7 +95,7 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
       x: 0,
       y: 0,
     });
-    setRotation({ x: 0, y: 0 });
+    setGlobeRotated(false);
     setHoverTarget(null);
   }, [spec.entityPath, spec.kind, spec.width, spec.height]);
 
@@ -104,6 +108,46 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (spec.kind !== "planet-globe") {
+      setGlobeReady(false);
+      setGlobeError(null);
+      return;
+    }
+    if (!state) return;
+    const canvas = canvasRef.current;
+    const system = state.galaxy && state.selectedSystemId !== undefined
+      ? getSystemCatalog(state.galaxy).resolveSystem(state.selectedSystemId)
+      : null;
+    const planet = system?.planets[state.selectedPlanetId];
+    if (!canvas || !planet || planet.isBelt) {
+      setGlobeError("This planet's 3D globe could not be loaded.");
+      return;
+    }
+
+    let cancelled = false;
+    setGlobeReady(false);
+    setGlobeError(null);
+    void import("../../render/scales/planetGlobeThree")
+      .then(({ createPlanetGlobeThreeRenderer }) => {
+        if (cancelled) return;
+        const renderer = createPlanetGlobeThreeRenderer(canvas, planet, spec.width, spec.height);
+        globeRenderer.current = renderer;
+        setGlobeReady(true);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const detail = error instanceof Error ? error.message : "WebGL is unavailable.";
+        setGlobeError(`The 3D globe could not be rendered. ${detail}`);
+      });
+
+    return () => {
+      cancelled = true;
+      globeRenderer.current?.dispose();
+      globeRenderer.current = null;
+    };
+  }, [spec.kind, spec.width, spec.height, state]);
 
   useEffect(() => {
     const element = viewportRef.current;
@@ -125,11 +169,12 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
             anchor,
             { width: spec.width, height: spec.height },
             viewport,
+            maxScale,
           ));
     };
     element.addEventListener("wheel", handleWheel, { passive: false });
     return () => element.removeEventListener("wheel", handleWheel);
-  }, [spec.kind, spec.width, spec.height, viewport]);
+  }, [spec.kind, spec.width, spec.height, viewport, maxScale]);
 
   useEffect(() => {
     if (spec.kind === "universe") {
@@ -139,20 +184,32 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
       }));
       return;
     }
-    setView((current) => clampFigureView(current, { width: spec.width, height: spec.height }, viewport));
-  }, [spec.kind, spec.width, spec.height, viewport]);
+    setView((current) =>
+      clampFigureView(current, { width: spec.width, height: spec.height }, viewport, maxScale),
+    );
+  }, [spec.kind, spec.width, spec.height, viewport, maxScale]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !state) return;
+    const panX = viewport.width > 0 ? (view.x * spec.width) / viewport.width : 0;
+    const panY = viewport.height > 0 ? (view.y * spec.height) / viewport.height : 0;
+    if (spec.kind === "planet-globe") {
+      if (globeReady) {
+        globeRenderer.current?.render({
+          view: { scale: view.scale, x: panX, y: panY },
+          detailScale: view.scale,
+        });
+      }
+      targets.current = [];
+      return;
+    }
     const context = canvas.getContext("2d");
     if (!context) return;
 
     canvas.width = spec.width * 2;
     canvas.height = spec.height * 2;
-    const panX = viewport.width > 0 ? (view.x * spec.width) / viewport.width : 0;
-    const panY = viewport.height > 0 ? (view.y * spec.height) / viewport.height : 0;
-    if (spec.kind === "universe") {
+    if (spec.kind === "universe" || spec.kind === "galaxy") {
       context.setTransform(2, 0, 0, 2, 0, 0);
     } else {
       context.setTransform(
@@ -169,11 +226,10 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
       camera: { ...state.camera },
       targetCamera: { ...state.targetCamera },
       hoverTargets: [],
-      planetRotation: spec.kind === "planet-globe" ? rotation : undefined,
-      planetMapDetailScale:
-        spec.kind === "planet-map" || spec.kind === "planet-globe"
-          ? view.scale >= 4 ? 4 : view.scale >= 2 ? 2 : 1
-          : undefined,
+      planetRotation: undefined,
+      planetMapDetailScale: spec.kind === "planet-map"
+        ? view.scale >= 4 ? 4 : view.scale >= 2 ? 2 : 1
+        : undefined,
     };
     if (spec.kind === "universe") {
       const owner = ownerId.current;
@@ -189,16 +245,29 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
         zoom: view.scale,
       };
       renderState.targetCamera = { ...renderState.camera };
+    } else if (spec.kind === "galaxy") {
+      renderState.camera = galaxyFigureCamera(
+        state.camera,
+        { scale: view.scale, x: panX, y: panY },
+      );
+      renderState.targetCamera = { ...renderState.camera };
     }
     drawFigure(context, spec, renderState);
     targets.current = renderState.hoverTargets;
-  }, [rotation, spec.entityPath, spec.kind, spec.width, spec.height, state, view, viewport]);
+  }, [globeReady, spec.entityPath, spec.kind, spec.width, spec.height, state, view, viewport]);
 
   function zoomBy(factor: number) {
     const center = { x: viewport.width / 2, y: viewport.height / 2 };
     setView((current) => spec.kind === "universe"
       ? zoomUniverseView(current, current.scale * factor, center, viewport)
-      : zoomFigureView(current, current.scale * factor, center, { width: spec.width, height: spec.height }, viewport));
+      : zoomFigureView(
+          current,
+          current.scale * factor,
+          center,
+          { width: spec.width, height: spec.height },
+          viewport,
+          maxScale,
+        ));
   }
 
   function panBy(x: number, y: number) {
@@ -206,7 +275,7 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
       const next = { ...current, x: current.x + x, y: current.y + y };
       return spec.kind === "universe"
         ? next
-        : clampFigureView(next, { width: spec.width, height: spec.height }, viewport);
+        : clampFigureView(next, { width: spec.width, height: spec.height }, viewport, maxScale);
     });
   }
 
@@ -224,7 +293,7 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
     if (rect.width <= 0 || rect.height <= 0) return;
 
     const pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    const point = spec.kind === "universe"
+    const point = spec.kind === "universe" || spec.kind === "galaxy"
       ? { x: pointer.x * spec.width / rect.width, y: pointer.y * spec.height / rect.height }
       : unprojectFigurePoint(pointer, view, { width: spec.width, height: spec.height }, { width: rect.width, height: rect.height });
     const target = findFigureTarget(targets.current, point.x, point.y);
@@ -259,31 +328,25 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
   function startPointer(event: PointerEvent<HTMLDivElement>) {
     if (
       event.button !== 0 ||
+      spec.kind === "planet-globe" ||
       (event.target instanceof Element && event.target.closest(".figure-controls"))
     ) return;
-    const mode = spec.kind === "planet-globe"
-      ? "rotate"
-      : spec.kind === "universe" || view.scale > 1
-        ? "pan"
-        : null;
-    if (!mode) return;
+    if (spec.kind !== "universe" && view.scale <= 1) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragStart.current = {
       pointerId: event.pointerId,
-      mode,
       x: event.clientX,
       y: event.clientY,
       viewX: view.x,
       viewY: view.y,
-      rotationX: rotation.x,
-      rotationY: rotation.y,
     };
   }
 
   function movePointer(event: PointerEvent<HTMLDivElement>) {
     const start = dragStart.current;
     if (!start || start.pointerId !== event.pointerId) {
+      if (spec.kind === "planet-globe" && event.buttons !== 0) setGlobeRotated(true);
       updateHover(event);
       return;
     }
@@ -292,19 +355,11 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
     const deltaX = event.clientX - start.x;
     const deltaY = event.clientY - start.y;
     if (Math.hypot(deltaX, deltaY) > 3) suppressClick.current = true;
-    if (start.mode === "rotate") {
-      setRotation(rotateGlobeFromDrag(
-        { x: start.rotationX, y: start.rotationY },
-        deltaX,
-        deltaY,
-      ));
-      return;
-    }
     setView((current) => {
       const next = { ...current, x: start.viewX + deltaX, y: start.viewY + deltaY };
       return spec.kind === "universe"
         ? next
-        : clampFigureView(next, { width: spec.width, height: spec.height }, viewport);
+        : clampFigureView(next, { width: spec.width, height: spec.height }, viewport, maxScale);
     });
   }
 
@@ -332,7 +387,7 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
     const rect = element.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    const point = spec.kind === "universe"
+    const point = spec.kind === "universe" || spec.kind === "galaxy"
       ? { x: pointer.x * spec.width / rect.width, y: pointer.y * spec.height / rect.height }
       : unprojectFigurePoint(pointer, view, { width: spec.width, height: spec.height }, { width: rect.width, height: rect.height });
     const target = findFigureTarget(targets.current, point.x, point.y);
@@ -373,14 +428,16 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
       case "Home":
         event.preventDefault();
         setView({ scale: spec.kind === "universe" ? UNIVERSE_INITIAL_SCALE : 1, x: 0, y: 0 });
-        setRotation({ x: 0, y: 0 });
+        globeRenderer.current?.reset();
+        setGlobeRotated(false);
         break;
     }
   }
 
   function resetView() {
     setView({ scale: spec.kind === "universe" ? UNIVERSE_INITIAL_SCALE : 1, x: 0, y: 0 });
-    setRotation({ x: 0, y: 0 });
+    globeRenderer.current?.reset();
+    setGlobeRotated(false);
   }
 
   const isGlobe = spec.kind === "planet-globe";
@@ -413,6 +470,12 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
         ) : (
           <div className="figure-placeholder" role="img" aria-label={spec.alt} />
         )}
+        {isGlobe && !globeReady && !globeError && (
+          <div className="figure-render-status" role="status">Loading 3D globe…</div>
+        )}
+        {isGlobe && globeError && (
+          <div className="figure-render-status" role="status">{globeError}</div>
+        )}
         <div className="figure-controls">
           <button
             type="button"
@@ -426,7 +489,7 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
           <button
             type="button"
             aria-label="Zoom in"
-            disabled={view.scale >= MAX_FIGURE_SCALE}
+            disabled={view.scale >= maxScale}
             onClick={() => zoomBy(1.25)}
           >
             +
@@ -434,7 +497,7 @@ export function CanvasFigure({ spec, className }: CanvasFigureProps) {
           <button
             type="button"
             aria-label="Reset figure view"
-            disabled={view.scale === 1 && view.x === 0 && view.y === 0 && rotation.x === 0 && rotation.y === 0}
+            disabled={view.scale === 1 && view.x === 0 && view.y === 0 && (!isGlobe || !globeRotated)}
             onClick={resetView}
           >
             Reset

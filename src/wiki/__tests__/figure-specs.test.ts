@@ -9,7 +9,7 @@ import {
   figureSpecsForEntity,
 } from "../figures/specs";
 import { renderFigure } from "../figures/render";
-import { rotateGlobeFromDrag, rotateGlobePoint } from "../../render/scales/planet";
+import { rotateGlobePoint } from "../../render/scales/planet";
 
 function entity(path: string) {
   const id = parsePath(path);
@@ -38,11 +38,6 @@ describe("figure specs", () => {
     expect(point.x).toBeCloseTo(1);
     expect(point.y).toBeCloseTo(0);
     expect(point.z).toBeCloseTo(0);
-  });
-
-  it("rotates the globe in the direction of pointer drags", () => {
-    expect(rotateGlobeFromDrag({ x: 0, y: 0 }, 10, 10)).toEqual({ x: -6, y: -6 });
-    expect(rotateGlobeFromDrag({ x: 0, y: 84 }, 0, -10).y).toBe(85);
   });
 
   it("gives a belt no planetary figure", () => {

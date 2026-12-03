@@ -58,6 +58,7 @@ export function generatePlanetGeology(
       : entry.species.name;
     return {
       vernacularName: vernacular,
+      speciesName: entry.species.name,
       formula: entry.species.formula,
       crystalSystem: entry.species.crystalSystem,
       luster: entry.species.luster,

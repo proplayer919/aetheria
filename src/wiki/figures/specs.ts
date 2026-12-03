@@ -44,7 +44,7 @@ export function figureSpecsForEntity(entity: ResolvedEntity): FigureSpec[] {
     case "geology":
       return [figure(entity, "geology", SECONDARY_SIZE, "Geological strata diagram")];
     case "mineral":
-      return [figure(entity, "mineral", SECONDARY_SIZE, "Mineral crystal diagram")];
+      return [figure(entity, "mineral", SECONDARY_SIZE, "Mineral atom composition model")];
     case "species":
       return [figure(entity, "species", SECONDARY_SIZE, "Trophic position diagram")];
     case "language":

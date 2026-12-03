@@ -644,6 +644,7 @@ export function buildMineralArticle(entity: ResolvedEntity): Article {
       "The mineral {name}, recorded on {planet}, has a {crystal} crystal structure.",
     ], { name: mineral.vernacularName, planet: location.name, crystal: mineral.crystalSystem }),
     [
+      { label: "Species", value: mineral.speciesName },
       { label: "Formula", value: mineral.formula },
       { label: location.label, value: location.name, link: parent },
       conceptRow("Crystal system", "crystal-system", mineral.crystalSystem),

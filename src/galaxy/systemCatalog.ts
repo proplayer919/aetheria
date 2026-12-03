@@ -1,6 +1,6 @@
 import { hashSeed, randFloat, randRange } from "../lib/prng";
 import { galaxyDensityAt, galaxyRegionAt } from "../physics/galaxy";
-import { meanMultiplicity, multiplicityProbabilities, sampleStar } from "../physics/stars";
+import { meanMultiplicity, multiplicityProbabilities, sampleStarAppearance } from "../physics/stars";
 import type { Culture, GalaxyDetail, GalaxyMeta, Race, StarSystem } from "../types";
 import { generateStarSystem } from "./generateStarSystem";
 
@@ -8,6 +8,20 @@ const MAX_CATALOG_DEPTH = 24;
 const LEAF_THRESHOLD = 64;
 const NODE_CACHE_LIMIT = 4096;
 const SYSTEM_CACHE_LIMIT = 512;
+const STUB_CACHE_LIMIT = 12000;
+const LOCAL_VIEW_BUDGET = 900;
+const FIT_VIEW_BUDGET = 1400;
+const MAX_VIEW_BUDGET = 3000;
+const MAX_VIEW_NODE_VISITS = 8192;
+const VIEW_BUDGET_PER_ZOOM_DOUBLING = 250;
+const VIEW_BUDGET_ZOOM_RAMP_START = 1;
+const LOD_FADE_IN_START_PX = 4;
+const LOD_FADE_IN_END_PX = 8;
+const LOD_FADE_OUT_START_PX = 8;
+const LOD_FADE_OUT_END_PX = 16;
+const LOD_TRAVERSAL_MIN_PX = 4;
+const LOD_LEAF_DETAIL_START_PX = 8;
+const LOD_LEAF_DETAIL_END_PX = 16;
 
 export interface CatalogNode {
   x: number;
@@ -30,6 +44,7 @@ export interface SystemStub {
   starCount: number;
   isCradleCandidate: boolean;
   isCompactCandidate: boolean;
+  lodOpacity?: number;
 }
 
 export interface CatalogView {
@@ -73,6 +88,16 @@ function hashPath(path: number[]): number {
     h = hashSeed(h, path[i] + 1);
   }
   return h;
+}
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function lodRepresentativeOpacity(projectedHalfPx: number): number {
+  return smoothstep(LOD_FADE_IN_START_PX, LOD_FADE_IN_END_PX, projectedHalfPx) *
+    (1 - smoothstep(LOD_FADE_OUT_START_PX, LOD_FADE_OUT_END_PX, projectedHalfPx));
 }
 
 function largestRemainderSplit(total: number, weights: number[]): number[] {
@@ -141,7 +166,10 @@ export function createSystemCatalog(input: {
   };
 
   const nodeCache = new Map<string, CatalogNode>();
+  const childrenCache = new Map<string, CatalogNode[]>();
   const systemCache = new Map<number, StarSystem>();
+  const stubCache = new Map<number, SystemStub>();
+  const leafPathHashes = new WeakMap<CatalogNode, number>();
 
   const densityProfile = {
     morphology: meta.morphology,
@@ -159,6 +187,14 @@ export function createSystemCatalog(input: {
   }
 
   function childrenOf(node: CatalogNode): CatalogNode[] {
+    const parentKey = node.path.join(".");
+    const cachedChildren = childrenCache.get(parentKey);
+    if (cachedChildren) {
+      childrenCache.delete(parentKey);
+      childrenCache.set(parentKey, cachedChildren);
+      return cachedChildren;
+    }
+
     const qHalf = node.half * 0.5;
     const offsets: Array<[number, number]> = [
       [-qHalf, -qHalf],
@@ -190,6 +226,11 @@ export function createSystemCatalog(input: {
       children.push(child);
       runningStart += counts[q];
     }
+    if (childrenCache.size >= NODE_CACHE_LIMIT) {
+      const oldest = childrenCache.keys().next().value;
+      if (oldest !== undefined) childrenCache.delete(oldest);
+    }
+    childrenCache.set(parentKey, children);
     return children;
   }
 
@@ -199,7 +240,11 @@ export function createSystemCatalog(input: {
 
   function findLeaf(systemId: number): CatalogNode | null {
     if (systemId < 0 || systemId >= total || !Number.isInteger(systemId)) return null;
-    let node = root;
+    return leafFromNode(root, systemId);
+  }
+
+  function leafFromNode(startNode: CatalogNode, systemId: number): CatalogNode | null {
+    let node = startNode;
     while (!isLeaf(node)) {
       const children = childrenOf(node);
       let next: CatalogNode | null = null;
@@ -216,33 +261,20 @@ export function createSystemCatalog(input: {
   }
 
   function slotCoordsAndSeed(leaf: CatalogNode, systemId: number): { x: number; y: number; seed: number } {
-    const pathHash = hashPath(leaf.path);
+    let pathHash = leafPathHashes.get(leaf);
+    if (pathHash === undefined) {
+      pathHash = hashPath(leaf.path);
+      leafPathHashes.set(leaf, pathHash);
+    }
     const localIndex = systemId - leaf.startId;
     const seed = hashSeed(meta.seed, hashSeed(pathHash, localIndex));
 
-    if (leaf.count <= LEAF_THRESHOLD && localIndex > 0) {
-      const minSep = (leaf.half * 2) / Math.max(4, Math.sqrt(leaf.count) * 2.5);
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const ax = leaf.x + randRange(seed, 10 + attempt * 2, -leaf.half * 0.94, leaf.half * 0.94);
-        const ay = leaf.y + randRange(seed, 11 + attempt * 2, -leaf.half * 0.94, leaf.half * 0.94);
-        let tooClose = false;
-        for (let prev = 0; prev < localIndex; prev++) {
-          const pSeed = hashSeed(meta.seed, hashSeed(pathHash, prev));
-          const px = leaf.x + randRange(pSeed, 10, -leaf.half * 0.94, leaf.half * 0.94);
-          const py = leaf.y + randRange(pSeed, 11, -leaf.half * 0.94, leaf.half * 0.94);
-          if (Math.hypot(ax - px, ay - py) < minSep) {
-            tooClose = true;
-            break;
-          }
-        }
-        if (!tooClose || attempt === 3) {
-          return { x: ax, y: ay, seed };
-        }
-      }
-    }
-
-    const x = leaf.x + randRange(seed, 10, -leaf.half * 0.94, leaf.half * 0.94);
-    const y = leaf.y + randRange(seed, 11, -leaf.half * 0.94, leaf.half * 0.94);
+    const side = Math.ceil(Math.sqrt(leaf.count));
+    const spacing = (leaf.half * 1.88) / side;
+    const column = localIndex % side;
+    const row = Math.floor(localIndex / side);
+    const x = leaf.x - leaf.half * 0.94 + (column + 0.05 + randFloat(seed, 10) * 0.9) * spacing;
+    const y = leaf.y - leaf.half * 0.94 + (row + 0.05 + randFloat(seed, 11) * 0.9) * spacing;
     return { x, y, seed };
   }
 
@@ -272,8 +304,16 @@ export function createSystemCatalog(input: {
     return Math.max(0.1, Math.min(2.5, +(meta.metallicity * factor).toFixed(3)));
   }
 
-  function stub(systemId: number): SystemStub | null {
-    const leaf = findLeaf(systemId);
+  function stubFromNode(startNode: CatalogNode, systemId: number): SystemStub | null {
+    if (systemId < 0 || systemId >= total || !Number.isInteger(systemId)) return null;
+    const cached = stubCache.get(systemId);
+    if (cached) {
+      stubCache.delete(systemId);
+      stubCache.set(systemId, cached);
+      return cached;
+    }
+
+    const leaf = leafFromNode(startNode, systemId);
     if (!leaf) return null;
     const { x, y, seed } = slotCoordsAndSeed(leaf, systemId);
     const region = regionAt(x, y);
@@ -288,11 +328,11 @@ export function createSystemCatalog(input: {
     );
     const multRoll = randFloat(seed, 10);
     const starCount = multRoll < multProbs.single ? 1 : multRoll < multProbs.single + multProbs.binary ? 2 : 3;
-    const primary = sampleStar(hashSeed(seed, 20), met, systemAgeGyr);
+    const primary = sampleStarAppearance(hashSeed(seed, 20), met, systemAgeGyr);
     const isCradleCandidate = races.some((r) => r.homeSystemId === systemId);
     const isCompactCandidate = primary.massSolar >= 8 || primary.luminosityClass === "D";
 
-    return {
+    const result = {
       systemId,
       x,
       y,
@@ -301,6 +341,16 @@ export function createSystemCatalog(input: {
       isCradleCandidate,
       isCompactCandidate,
     };
+    if (stubCache.size >= STUB_CACHE_LIMIT) {
+      const oldest = stubCache.keys().next().value;
+      if (oldest !== undefined) stubCache.delete(oldest);
+    }
+    stubCache.set(systemId, result);
+    return result;
+  }
+
+  function stub(systemId: number): SystemStub | null {
+    return stubFromNode(root, systemId);
   }
 
   function resolveSystem(systemId: number): StarSystem | null {
@@ -331,9 +381,13 @@ export function createSystemCatalog(input: {
   function pickNodeRepresentatives(node: CatalogNode, maxCount: number): SystemStub[] {
     if (node.count <= 0) return [];
     const candidates: SystemStub[] = [];
-    const step = Math.max(1, Math.floor(node.count / 9));
-    for (let offset = 0; offset < node.count && candidates.length < 9; offset += step) {
-      const s = stub(node.startId + offset);
+    const sampleCount = Math.min(maxCount, node.count);
+    const seed = hashSeed(meta.seed, hashPath(node.path), sampleCount);
+    for (let i = 0; i < sampleCount; i++) {
+      const start = Math.floor((i * node.count) / sampleCount);
+      const end = Math.max(start + 1, Math.floor(((i + 1) * node.count) / sampleCount));
+      const offset = start + Math.floor(randFloat(seed, i + 31) * (end - start));
+      const s = stubFromNode(node, node.startId + offset);
       if (s) candidates.push(s);
     }
     candidates.sort((a, b) => {
@@ -344,22 +398,50 @@ export function createSystemCatalog(input: {
   }
 
   function systemsInView(view: CatalogView): SystemStub[] {
-    const depthTarget = Math.min(
-      MAX_CATALOG_DEPTH,
-      Math.max(0, Math.floor(Math.log2(Math.max(1, view.zoom))) + 2),
+    if (view.budget <= 0) return [];
+    const halfSpan = Math.max(1e-12, Math.min(view.halfWidth, view.halfHeight));
+    const fitCoverage = Math.min(1, halfSpan / root.half);
+    const fitBudget = LOCAL_VIEW_BUDGET +
+      (FIT_VIEW_BUDGET - LOCAL_VIEW_BUDGET) * smoothstep(0.25, 0.9, fitCoverage);
+    const relativeZoom = root.half / halfSpan;
+    const zoomedBudget = VIEW_BUDGET_PER_ZOOM_DOUBLING *
+      Math.max(0, Math.log2(relativeZoom) - VIEW_BUDGET_ZOOM_RAMP_START);
+    const budget = Math.min(
+      view.budget,
+      MAX_VIEW_BUDGET,
+      Math.floor(fitBudget + zoomedBudget),
     );
     const minX = view.centreX - view.halfWidth;
     const maxX = view.centreX + view.halfWidth;
     const minY = view.centreY - view.halfHeight;
     const maxY = view.centreY + view.halfHeight;
-    const pxPerUnit = 400 / Math.max(1, view.halfWidth);
+    const pxPerUnit = 200 / Math.max(1e-12, Math.min(view.halfWidth, view.halfHeight));
 
-    const result: SystemStub[] = [];
-    const seen = new Set<number>();
+    const anchors: SystemStub[] = [];
+    const details: SystemStub[] = [];
+    const emitted = new Map<number, SystemStub>();
+    function appendStub(target: SystemStub[], stub: SystemStub, opacity: number): void {
+      if (opacity <= 0) return;
+      const existing = emitted.get(stub.systemId);
+      if (existing) {
+        existing.lodOpacity = Math.min(1, (existing.lodOpacity ?? 0) + opacity);
+        return;
+      }
+      const rendered = { ...stub, lodOpacity: opacity };
+      emitted.set(stub.systemId, rendered);
+      target.push(rendered);
+    }
+
+    function isInView(stub: SystemStub): boolean {
+      return stub.x >= minX && stub.x <= maxX && stub.y >= minY && stub.y <= maxY;
+    }
+
     const stack: CatalogNode[] = [root];
+    let cursor = 0;
+    const anchorLimit = Math.floor(budget / 2);
 
-    while (stack.length > 0 && result.length < view.budget) {
-      const node = stack.pop()!;
+    while (cursor < stack.length && cursor < MAX_VIEW_NODE_VISITS) {
+      const node = stack[cursor++];
       if (node.count <= 0) continue;
       if (
         node.x + node.half < minX ||
@@ -371,43 +453,48 @@ export function createSystemCatalog(input: {
       }
 
       const projectedHalfPx = node.half * pxPerUnit;
+      const representativeOpacity = lodRepresentativeOpacity(projectedHalfPx);
+      if (representativeOpacity > 0) {
+        for (const representative of pickNodeRepresentatives(node, 1)) {
+          if (isInView(representative)) {
+            appendStub(anchors, representative, representativeOpacity);
+          }
+        }
+      }
+
       if (isLeaf(node)) {
-        for (let i = 0; i < node.count && result.length < view.budget; i++) {
-          const s = stub(node.startId + i);
-          if (s && !seen.has(s.systemId)) {
-            if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
-              seen.add(s.systemId);
-              result.push(s);
-            }
+        const detailOpacity = smoothstep(
+          LOD_LEAF_DETAIL_START_PX,
+          LOD_LEAF_DETAIL_END_PX,
+          projectedHalfPx,
+        );
+        if (detailOpacity > 0) {
+          const sampleLimit = projectedHalfPx >= 32
+            ? node.count
+            : projectedHalfPx >= 16
+              ? Math.min(node.count, 12)
+              : Math.min(node.count, 4);
+          for (const stub of pickNodeRepresentatives(node, sampleLimit)) {
+            if (stub && isInView(stub)) appendStub(details, stub, detailOpacity);
           }
         }
-      } else if (node.depth >= depthTarget || projectedHalfPx < 6) {
-        const reps = pickNodeRepresentatives(node, 3);
-        for (const s of reps) {
-          if (!seen.has(s.systemId) && result.length < view.budget) {
-            seen.add(s.systemId);
-            result.push(s);
-          }
-        }
-      } else {
-        // Include the parent's representatives so a representative visible at a
-        // coarser zoom stays visible when the same node is subdivided.
-        if (node.depth > 0 && result.length < view.budget) {
-          for (const anchor of pickNodeRepresentatives(node, 3)) {
-            if (seen.has(anchor.systemId) || result.length >= view.budget) continue;
-            if (anchor.x < minX || anchor.x > maxX || anchor.y < minY || anchor.y > maxY) continue;
-            seen.add(anchor.systemId);
-            result.push(anchor);
-          }
-        }
-        const children = childrenOf(node);
-        for (let q = children.length - 1; q >= 0; q--) {
-          stack.push(children[q]);
-        }
+      } else if (projectedHalfPx > LOD_TRAVERSAL_MIN_PX) {
+        stack.push(...childrenOf(node));
       }
     }
 
-    return result;
+    function evenlySample(stubs: SystemStub[], limit: number): SystemStub[] {
+      if (stubs.length <= limit) return stubs;
+      return Array.from({ length: limit }, (_, index) =>
+        stubs[Math.floor((index * stubs.length) / limit)],
+      );
+    }
+
+    const visibleAnchors = evenlySample(anchors, anchorLimit);
+    return [
+      ...visibleAnchors,
+      ...evenlySample(details, budget - visibleAnchors.length),
+    ];
   }
 
   function sample(count: number, seed = meta.seed): number[] {

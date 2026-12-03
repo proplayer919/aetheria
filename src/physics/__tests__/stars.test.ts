@@ -8,6 +8,7 @@ import {
   multiplicityProbabilities,
   sampleInitialMass,
   sampleStar,
+  sampleStarAppearance,
   snowLineAu,
 } from "../stars";
 
@@ -26,6 +27,17 @@ describe("stellar physics", () => {
       const star = sampleStar(seed, 1, 4);
       const derived = effectiveTemperatureK(star.lumSolar, star.radiusSolar);
       close(star.tempK, derived, 0.01);
+    }
+  });
+
+  it("keeps lightweight catalog appearances identical to resolved stars", () => {
+    for (const seed of [1, 17, 42077, 918273]) {
+      const resolved = sampleStar(seed, 0.8, 6.4);
+      expect(sampleStarAppearance(seed, 0.8, 6.4)).toEqual({
+        massSolar: resolved.massSolar,
+        color: resolved.color,
+        luminosityClass: resolved.luminosityClass,
+      });
     }
   });
 

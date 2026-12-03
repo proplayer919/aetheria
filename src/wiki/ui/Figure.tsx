@@ -9,6 +9,7 @@ import {
 import type { FigureSpec } from "../content/types";
 import { renderFigure } from "../figures/render";
 import { CanvasFigure } from "./CanvasFigure";
+import { MineralCrystalFigure } from "./MineralCrystalFigure";
 import {
   clampFigureView,
   MAX_FIGURE_SCALE,
@@ -25,12 +26,16 @@ interface FigureProps {
 
 export function Figure(props: FigureProps) {
   const { spec, className = "article-figure" } = props;
+  if (!props.render && spec.kind === "mineral") {
+    return <MineralCrystalFigure spec={spec} className={className} />;
+  }
   if (
     !props.render &&
     (spec.kind === "universe" ||
       spec.kind === "galaxy" ||
       spec.kind === "cluster" ||
       spec.kind === "system" ||
+      spec.kind === "biome" ||
       spec.kind === "planet-map" ||
       spec.kind === "planet-globe" ||
       spec.kind === "settlement")
