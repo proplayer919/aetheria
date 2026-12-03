@@ -14,6 +14,7 @@ import type {
 } from "../../types";
 import { categoriesForEntity } from "../category-links";
 import { formatTemperature } from "../../lib/temperature";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { estimatePlanetPopulation } from "../../planet/population";
 import { biomeKindLabel, conceptLinksForValue } from "../concepts";
 import { encodePath, slugify, type ConceptKind, type WikiEntityId } from "../ids";
@@ -208,7 +209,7 @@ function currencyLink(id: WorldEntityId, currency: Currency): ArticleLink {
 function planetContext(entity: ResolvedEntity): { system: StarSystem; planet: Planet } | null {
   const { id } = entity;
   if (!("systemId" in id) || !("planetId" in id) || !entity.galaxy) return null;
-  const system = entity.galaxy.systems.find((candidate) => candidate.id === id.systemId);
+  const system = getSystemCatalog(entity.galaxy).resolveSystem(id.systemId);
   const planet = system?.planets.find((candidate) => candidate.id === id.planetId);
   return system && planet ? { system, planet } : null;
 }

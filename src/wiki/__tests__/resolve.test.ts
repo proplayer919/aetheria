@@ -8,6 +8,45 @@ function resolve(path: string) {
   return resolveEntity(id);
 }
 
+function firstBeltPlanetPath(): string {
+  const galaxy = resolve("42077/g/0/0/0");
+  if (!galaxy?.galaxy || galaxy.id.kind !== "galaxy") throw new Error("expected galaxy data");
+  for (const system of galaxy.galaxy.systems) {
+    for (const planet of system.planets) {
+      if (planet.isBelt) {
+        return encodePath({ ...galaxy.id, kind: "planet", systemId: system.id, planetId: planet.id });
+      }
+    }
+  }
+  throw new Error("expected a belt planet");
+}
+
+function firstBiospherePlanetPath(): string {
+  const galaxy = resolve("42077/g/0/0/0");
+  if (!galaxy?.galaxy || galaxy.id.kind !== "galaxy") throw new Error("expected galaxy data");
+  for (const system of galaxy.galaxy.systems) {
+    for (const planet of system.planets) {
+      if (!planet.isBelt && planet.ecology.hasBiosphere && planet.ecology.producers.length > 0) {
+        return encodePath({ ...galaxy.id, kind: "planet", systemId: system.id, planetId: planet.id });
+      }
+    }
+  }
+  throw new Error("expected a biosphere planet");
+}
+
+function firstMoonPlanetPath(): string {
+  const galaxy = resolve("42077/g/0/0/0");
+  if (!galaxy?.galaxy || galaxy.id.kind !== "galaxy") throw new Error("expected galaxy data");
+  for (const system of galaxy.galaxy.systems) {
+    for (const planet of system.planets) {
+      if (!planet.isBelt && planet.moons.length > 0) {
+        return encodePath({ ...galaxy.id, kind: "planet", systemId: system.id, planetId: planet.id });
+      }
+    }
+  }
+  throw new Error("expected a planet with moons");
+}
+
 function firstSettledWorldPaths(): { settlement: string; building: string } {
   const galaxy = resolve("42077/g/0/0/0");
   if (!galaxy?.galaxy || galaxy.id.kind !== "galaxy") throw new Error("expected galaxy data");
@@ -36,8 +75,24 @@ describe("resolveEntity", () => {
     const planet = resolve("42077/g/0/0/0/sys/0/pl/0");
     expect(planet?.id.kind).toBe("planet");
     expect(planet?.title.length).toBeGreaterThan(0);
-    expect(planet?.galaxy?.systems.length).toBe(220);
+    expect(planet?.galaxy?.catalogTotal).toBeGreaterThan(0);
     expect(planet?.parent?.kind).toBe("system");
+  });
+
+  it("resolves a high catalog system ID without scanning systems", () => {
+    clearWikiCaches();
+    const galaxy = resolve("42077/g/0/0/0");
+    const total = galaxy!.galaxy!.catalogTotal;
+    const systemId = total - 1;
+    const system = resolve(`42077/g/0/0/0/sys/${systemId}`);
+    expect(system?.id.kind).toBe("system");
+    expect(system?.payload).toMatchObject({ id: systemId });
+    expect(system?.parent?.kind).toBe("galaxy");
+  });
+
+  it("returns null outside the catalog", () => {
+    const total = resolve("42077/g/0/0/0")!.galaxy!.catalogTotal;
+    expect(resolve(`42077/g/0/0/0/sys/${total}`)).toBeNull();
   });
 
   it("keeps the path universe seed authoritative", () => {
@@ -49,24 +104,26 @@ describe("resolveEntity", () => {
 
   it("resolves every entity family", () => {
     const settled = firstSettledWorldPaths();
+    const moonPlanet = firstMoonPlanetPath();
+    const bioPlanet = firstBiospherePlanetPath();
     const paths = [
       "42077/sector/0/0",
       "42077/g/0/0/0",
       "42077/g/0/0/0/cluster/0",
-      "42077/g/0/0/0/region/cradle-sector",
+      "42077/g/0/0/0/region/galactic-bulge",
       "42077/g/0/0/0/sys/0",
       "42077/g/0/0/0/sys/0/star/0",
       "42077/g/0/0/0/sys/0/pl/0",
-      "42077/g/0/0/0/sys/0/pl/0/moon/0",
+      `${moonPlanet}/moon/0`,
       "42077/g/0/0/0/sys/0/pl/0/biome/0",
       settled.settlement,
       settled.building,
       "42077/g/0/0/0/sys/0/pl/0/geo",
       "42077/g/0/0/0/sys/0/pl/0/geo/rock/0",
       "42077/g/0/0/0/sys/0/pl/0/geo/min/0",
-      "42077/g/0/0/0/sys/0/pl/0/moon/0/geo/rock/0",
-      "42077/g/0/0/0/sys/0/pl/0/moon/0/geo/min/0",
-      "42077/g/0/0/0/sys/0/pl/2/sp/producer/0",
+      `${moonPlanet}/moon/0/geo/rock/0`,
+      `${moonPlanet}/moon/0/geo/min/0`,
+      `${bioPlanet}/sp/producer/0`,
       "42077/g/0/0/0/race/0",
       "42077/g/0/0/0/culture/0",
       "42077/g/0/0/0/gov/0",
@@ -79,17 +136,19 @@ describe("resolveEntity", () => {
 
   it("uses the nearest canonical parent for nested entities", () => {
     const settled = firstSettledWorldPaths();
+    const moonPlanet = firstMoonPlanetPath();
     expect(resolve("42077/g/0/0/0")?.parent?.kind).toBe("sector");
     expect(resolve("42077/g/0/0/0/sys/0")?.parent?.kind).toBe("galaxy");
     expect(resolve(settled.building)?.parent?.kind).toBe("settlement");
     expect(resolve("42077/g/0/0/0/sys/0/pl/0/geo/min/0")?.parent?.kind).toBe("geology");
-    expect(resolve("42077/g/0/0/0/sys/0/pl/0/moon/0/geo/min/0")?.parent?.kind).toBe("moon");
+    expect(resolve(`${moonPlanet}/moon/0/geo/min/0`)?.parent?.kind).toBe("moon");
     expect(resolve("42077/g/0/0/0/lang/0")?.parent?.kind).toBe("culture");
   });
 
   it("returns null for missing IDs", () => {
+    const total = resolve("42077/g/0/0/0")!.galaxy!.catalogTotal;
     expect(resolve("42077/g/0/0/99")).toBeNull();
-    expect(resolve("42077/g/0/0/0/sys/99999")).toBeNull();
+    expect(resolve(`42077/g/0/0/0/sys/${total}`)).toBeNull();
   });
 
   it("is deterministic", () => {
@@ -97,7 +156,8 @@ describe("resolveEntity", () => {
   });
 
   it("rejects inner entities of a belt planet", () => {
-    expect(resolve("42077/g/0/0/0/sys/12/pl/3")).not.toBeNull();
-    expect(resolve("42077/g/0/0/0/sys/12/pl/3/geo/min/0")).toBeNull();
+    const beltPath = firstBeltPlanetPath();
+    expect(resolve(beltPath)).not.toBeNull();
+    expect(resolve(`${beltPath}/geo/min/0`)).toBeNull();
   });
 });

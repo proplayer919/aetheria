@@ -1,4 +1,5 @@
-import { generateGalaxyDetail } from "../galaxy/generateGalaxy";
+import { getSystemCatalog } from "../galaxy/systemCatalog";
+import { hashSeed } from "../lib/prng";
 import { getUniverseSector } from "../universe/sectors";
 import type { GalaxyMeta, Planet } from "../types";
 import { deriveIndustries, deriveRegions } from "./derive";
@@ -12,6 +13,7 @@ export interface CategoryResult {
   title: string;
   description: string;
   entries: ArticleLink[];
+  totalEstimate: number | null;
 }
 
 const GAZETTEER_CATEGORIES: Record<string, Pick<CategoryResult, "title" | "description">> = {
@@ -100,6 +102,7 @@ function listGazetteerCategory(seed: number, categoryId: string): CategoryResult
 
   return {
     ...definition,
+    totalEstimate: null,
     entries: sortEntries(buildGazetteer(seed, 5).map((entry) => {
       const meta = getUniverseSector(entry.sx, entry.sy, seed).galaxies[entry.index];
       if (!meta) throw new Error(`Missing galaxy metadata for ${entry.path}`);
@@ -133,8 +136,18 @@ function listGalaxyCategory(scope: GalaxyId, categoryId: string): CategoryResult
   if (!resolved?.galaxy) return null;
 
   const galaxy = resolved.galaxy;
+  const catalog = getSystemCatalog(galaxy);
   const entries: ArticleLink[] = [];
-  const add = (id: WikiEntityId, title: string) => entries.push({ title, path: encodePath(id) });
+  const add = (id: WikiEntityId, title: string) => {
+    if (entries.length < 64) entries.push({ title, path: encodePath(id) });
+  };
+  let totalEstimate: number | null = null;
+
+  const sampledSystems = (salt: number) =>
+    catalog
+      .sample(64, hashSeed(galaxy.meta.seed, salt))
+      .map((id) => catalog.resolveSystem(id))
+      .filter((sys): sys is NonNullable<typeof sys> => sys !== null);
 
   switch (categoryId) {
     case "clusters-by-type":
@@ -143,24 +156,31 @@ function listGalaxyCategory(scope: GalaxyId, categoryId: string): CategoryResult
       });
       break;
     case "regions-by-system-count":
-      for (const region of deriveRegions(galaxy).sort((left, right) => right.systemIds.length - left.systemIds.length)) {
+      for (const region of deriveRegions(galaxy).sort((left, right) => right.systemCount - left.systemCount)) {
         add({ ...galaxyId, kind: "region", slug: region.slug }, region.name);
       }
       break;
     case "systems-by-region":
-      for (const system of galaxy.systems) add({ ...galaxyId, kind: "system", systemId: system.id }, system.name);
+      totalEstimate = catalog.total;
+      for (const system of sampledSystems(101)) {
+        add({ ...galaxyId, kind: "system", systemId: system.id }, system.name);
+      }
       break;
     case "planets-by-type":
-      for (const system of galaxy.systems) addPlanetEntries(entries, galaxyId, system.id, system.planets);
+      for (const system of sampledSystems(102)) {
+        if (entries.length >= 64) break;
+        addPlanetEntries(entries, galaxyId, system.id, system.planets.slice(0, Math.max(0, 64 - entries.length)));
+      }
       break;
     case "planets-with-biospheres":
-      for (const system of galaxy.systems) {
+      for (const system of sampledSystems(103)) {
+        if (entries.length >= 64) break;
         addPlanetEntries(
           entries,
           galaxyId,
           system.id,
           system.planets,
-          (planet) => !planet.isBelt && planet.ecology.hasBiosphere,
+          (planet) => !planet.isBelt && planet.ecology.hasBiosphere && entries.length < 64,
         );
       }
       break;
@@ -174,7 +194,7 @@ function listGalaxyCategory(scope: GalaxyId, categoryId: string): CategoryResult
       for (const culture of galaxy.cultures) add({ ...galaxyId, kind: "language", languageId: culture.id }, culture.language.name);
       break;
     case "minerals-by-crystal-system":
-      for (const system of galaxy.systems) {
+      for (const system of sampledSystems(104)) {
         for (const planet of system.planets) {
           if (planet.isBelt) continue;
           for (const [mineralId, mineral] of planet.geology.minerals.entries()) {
@@ -187,7 +207,7 @@ function listGalaxyCategory(scope: GalaxyId, categoryId: string): CategoryResult
       }
       break;
     case "species-by-trophic-level":
-      for (const system of galaxy.systems) {
+      for (const system of sampledSystems(105)) {
         for (const planet of system.planets) {
           if (planet.isBelt) continue;
           for (const [speciesId, species] of planet.ecology.producers.entries()) {
@@ -203,7 +223,7 @@ function listGalaxyCategory(scope: GalaxyId, categoryId: string): CategoryResult
       }
       break;
     case "settlements-by-role":
-      for (const system of galaxy.systems) {
+      for (const system of sampledSystems(106)) {
         for (const planet of system.planets) {
           if (planet.isBelt) continue;
           for (const settlement of planet.cartography.settlements) {
@@ -222,7 +242,7 @@ function listGalaxyCategory(scope: GalaxyId, categoryId: string): CategoryResult
       break;
   }
 
-  return { ...definition, entries: sortEntries(entries) };
+  return { ...definition, totalEstimate, entries: sortEntries(entries).slice(0, 64) };
 }
 
 export function listCategory(

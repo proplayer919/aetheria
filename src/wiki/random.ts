@@ -1,3 +1,4 @@
+import { getSystemCatalog } from "../galaxy/systemCatalog";
 import { CONCEPTS } from "./concepts";
 import { deriveIndustries, deriveRegions } from "./derive";
 import { encodePath, type WikiEntityId } from "./ids";
@@ -68,7 +69,10 @@ export function randomArticleGroups(entity: ResolvedEntity): RandomArticleGroup[
     add("reckoning", { ...base, kind: "reckoning", reckoningId: reckoning.id });
   }
 
-  for (const system of galaxy.systems) {
+  const catalog = getSystemCatalog(galaxy);
+  for (const sysId of catalog.sample(24, galaxy.meta.seed)) {
+    const system = catalog.resolveSystem(sysId);
+    if (!system) continue;
     const systemId = { ...base, systemId: system.id };
     add("system", { ...systemId, kind: "system" });
     for (const star of system.stars) {

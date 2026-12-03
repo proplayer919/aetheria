@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { parsePath } from "../ids";
 import { resolveEntity } from "../resolve";
 import {
@@ -45,7 +46,10 @@ describe("figure specs", () => {
   });
 
   it("gives a belt no planetary figure", () => {
-    expect(figureSpecsForEntity(entity("42077/g/0/0/0/sys/12/pl/3"))).toEqual([]);
+    const galaxy = entity("42077/g/0/0/0");
+    const beltSys = galaxy.galaxy!.systems.find((s) => s.planets.some((p) => p.isBelt))!;
+    const beltPl = beltSys.planets.find((p) => p.isBelt)!;
+    expect(figureSpecsForEntity(entity(`42077/g/0/0/0/sys/${beltSys.id}/pl/${beltPl.id}`))).toEqual([]);
   });
 
   it("is deterministic", () => {
@@ -83,17 +87,13 @@ describe("figure specs", () => {
   it("selects the system at a cluster's center for its focused map", () => {
     const cluster = entity("42077/g/0/0/0/cluster/0");
     const location = cluster.payload as { x: number; y: number };
-    const nearest = cluster.galaxy!.systems.reduce((closest, system) =>
-      Math.hypot(system.x - location.x, system.y - location.y) <
-      Math.hypot(closest.x - location.x, closest.y - location.y)
-        ? system
-        : closest,
-    );
+    const catalog = getSystemCatalog(cluster.galaxy!);
+    const nearestId = catalog.nearestSystems(location.x, location.y, 1, cluster.galaxy!.worldRadius * 2)[0];
     const [spec] = figureSpecsForEntity(cluster);
     const state = buildFigureStateForSpec(cluster, spec);
 
     expect(state).not.toBeNull();
-    expect(cluster.galaxy!.systems[state!.selectedSystemId].id).toBe(nearest.id);
+    expect(state!.selectedSystemId).toBe(nearestId);
   });
 
   it("wraps SVG in a data URL", () => {

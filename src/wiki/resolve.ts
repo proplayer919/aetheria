@@ -1,4 +1,5 @@
 import { clearGalaxyCache, generateGalaxyDetail } from "../galaxy/generateGalaxy";
+import { clearSystemCatalogCache, getSystemCatalog } from "../galaxy/systemCatalog";
 import { clearRenderCaches } from "../render/textures";
 import {
   clearSectorCache,
@@ -123,12 +124,16 @@ function resolveGalaxy(id: GalaxyId): ResolvedGalaxy | null {
   return { meta, detail: generateGalaxyDetail(meta) };
 }
 
+function systemFor(detail: GalaxyDetail, systemId: number): StarSystem | null {
+  return getSystemCatalog(detail).resolveSystem(systemId);
+}
+
 function resolvePlanet(id: PlanetAddress): ResolvedPlanet | null {
   const galaxy = resolveGalaxy(id);
   if (!galaxy || !isInteger(id.systemId) || id.systemId < 0 || !isInteger(id.planetId) || id.planetId < 0) {
     return null;
   }
-  const system = galaxy.detail.systems.find((candidate) => candidate.id === id.systemId);
+  const system = systemFor(galaxy.detail, id.systemId);
   const planet = system?.planets.find((candidate) => candidate.id === id.planetId);
   if (!system || !planet) return null;
   return { ...galaxy, system, planet };
@@ -329,13 +334,13 @@ export function resolveEntity(id: WikiEntityId): ResolvedEntity | null {
     }
 
     case "system": {
-      const system = galaxy.detail.systems.find((candidate) => candidate.id === id.systemId);
+      const system = systemFor(galaxy.detail, id.systemId);
       if (!system) return null;
       return resolved(id, system.name, system, galaxy.detail, galaxyEntityId(id));
     }
 
     case "star": {
-      const system = galaxy.detail.systems.find((candidate) => candidate.id === id.systemId);
+      const system = systemFor(galaxy.detail, id.systemId);
       const star = system?.stars.find((candidate) => candidate.index === id.starId);
       if (!system || !star) return null;
       return resolved(id, `${star.spectral}-class star ${star.index + 1}`, star, galaxy.detail, systemEntityId(id));
@@ -513,6 +518,7 @@ export function resolveEntity(id: WikiEntityId): ResolvedEntity | null {
 export function clearWikiCaches(): void {
   clearSectorCache();
   clearGalaxyCache();
+  clearSystemCatalogCache();
   clearRenderCaches();
   regionCache.clear();
   industryCache.clear();

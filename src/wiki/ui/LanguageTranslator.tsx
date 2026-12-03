@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import type { GalaxyDetail } from "../../types";
 import type { AlienLanguage } from "../../xenology/AlienLanguage";
 import { initializeEspeak, playPronunciation } from "../audio/espeak";
@@ -19,15 +20,16 @@ export function LanguageTranslator({ galaxy, articleLanguageId }: LanguageTransl
   const sourceListId = useId();
   const targetListId = useId();
   const options = useMemo<LanguageOption[]>(() => {
-    const systemNames = new Map(galaxy.systems.map((system) => [system.id, system.name]));
+    const catalog = getSystemCatalog(galaxy);
     return [
       { id: "english", label: "English", language: null },
       ...galaxy.cultures.map((culture) => {
         const systems = culture.sampleSystemIds
-          .map((systemId) => systemNames.get(systemId))
+          .slice(0, 4)
+          .map((systemId) => catalog.resolveSystem(systemId)?.name)
           .filter((name): name is string => name !== undefined);
         const location = systems.length > 0
-          ? systems.slice(0, 3).join(", ") + (systems.length > 3 ? `, +${systems.length - 3} more` : "")
+          ? systems.slice(0, 3).join(", ") + (culture.systemCount > 3 ? `, +${culture.systemCount - 3} more` : "")
           : "No mapped system";
         return {
           id: `language-${culture.id}`,

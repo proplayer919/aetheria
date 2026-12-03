@@ -1,8 +1,17 @@
+import { getSystemCatalog } from "../galaxy/systemCatalog";
 import { getConcept } from "./concepts";
 import { encodePath, parsePath } from "./ids";
 import { resolveEntity } from "./resolve";
 import type { GazetteerEntry } from "./gazetteer";
 import type { VisitedEntry } from "./visited";
+
+export interface GalaxySearchScope {
+  kind: "galaxy";
+  universeSeed: number;
+  sx: number;
+  sy: number;
+  index: number;
+}
 
 export interface SearchResult {
   title: string;
@@ -48,6 +57,7 @@ export function search(
   universeSeed: number,
   gazetteer: GazetteerEntry[],
   visited: VisitedEntry[],
+  galaxyScope?: GalaxySearchScope,
 ): SearchResult[] {
   const normalized = query.trim();
   if (!normalized) return [];
@@ -104,6 +114,45 @@ export function search(
     for (const entry of gazetteer) {
       if (entry.sx === coordinates.sx && entry.sy === coordinates.sy) {
         add(resultFromGazetteer(entry));
+      }
+    }
+  }
+
+  if (galaxyScope) {
+    const galaxyEntity = resolveEntity(galaxyScope);
+    if (galaxyEntity?.galaxy) {
+      const catalog = getSystemCatalog(galaxyEntity.galaxy);
+      const idMatch = /^(?:sys\s+)?(\d+)$/i.exec(normalized);
+      if (idMatch) {
+        const sysId = Number(idMatch[1]);
+        if (Number.isSafeInteger(sysId) && sysId >= 0 && sysId < catalog.total) {
+          const sys = catalog.resolveSystem(sysId);
+          if (sys) {
+            add({
+              title: sys.name,
+              path: encodePath({ ...galaxyScope, kind: "system", systemId: sys.id }),
+              kind: "system",
+              description: `System #${sys.id} in ${sys.region}`,
+            });
+          }
+        }
+      }
+      const coordMatch = /^sys\s+(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/i.exec(normalized);
+      if (coordMatch) {
+        const wx = Number(coordMatch[1]);
+        const wy = Number(coordMatch[2]);
+        const nearestId = catalog.nearestSystems(wx, wy, 1, galaxyEntity.galaxy.worldRadius * 2)[0];
+        if (nearestId !== undefined) {
+          const sys = catalog.resolveSystem(nearestId);
+          if (sys) {
+            add({
+              title: sys.name,
+              path: encodePath({ ...galaxyScope, kind: "system", systemId: sys.id }),
+              kind: "system",
+              description: `Nearest system to (${wx}, ${wy})`,
+            });
+          }
+        }
       }
     }
   }

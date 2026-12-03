@@ -1,5 +1,6 @@
 import { hashSeed, pickMany } from "../../lib/prng";
 import { generateGalaxyDetail } from "../../galaxy/generateGalaxy";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import type { GalaxyDetail, GalaxyMeta, Planet, StarSystem } from "../../types";
 import { getUniverseSector } from "../../universe/sectors";
 import { conceptForValue, getConcept, type ConceptDefinition } from "../concepts";
@@ -85,7 +86,10 @@ function collectOccurrences(
       `${cluster.type} ${clusterId + 1}`,
     );
   }
-  for (const system of galaxy.systems) {
+  const catalog = getSystemCatalog(galaxy);
+  for (const id of catalog.sample(32, galaxy.meta.seed)) {
+    const system = catalog.resolveSystem(id);
+    if (!system) continue;
     const systemPage = systemId(baseId, system.id);
     for (const star of system.stars) {
       add(

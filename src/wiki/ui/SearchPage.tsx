@@ -40,10 +40,17 @@ export function SearchPage({ universeSeed }: { universeSeed: number }) {
     };
   }, [attempt, query, universeSeed]);
 
-  const results = useMemo(
-    () => search(query, universeSeed, entries, readVisited()),
-    [entries, query, universeSeed],
-  );
+  const results = useMemo(() => {
+    const gParam = searchParams.get("g");
+    let scope: Parameters<typeof search>[4];
+    if (gParam) {
+      const parts = gParam.split(",").map(Number);
+      if (parts.length === 3 && parts.every(Number.isSafeInteger)) {
+        scope = { kind: "galaxy", universeSeed, sx: parts[0], sy: parts[1], index: parts[2] };
+      }
+    }
+    return search(query, universeSeed, entries, readVisited(), scope);
+  }, [entries, query, searchParams, universeSeed]);
 
   return (
     <section className="listing-page">

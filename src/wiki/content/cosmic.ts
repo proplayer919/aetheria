@@ -1,5 +1,6 @@
 import { hashSeed, pickMany } from "../../lib/prng";
 import { generateGalaxyDetail } from "../../galaxy/generateGalaxy";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import type { GalaxyMeta, Star, StarCluster, StarSystem, UniverseSector } from "../../types";
 import { categoriesForEntity } from "../category-links";
 import { formatTemperature } from "../../lib/temperature";
@@ -395,7 +396,12 @@ export function buildGalaxyArticle(entity: ResolvedEntity): Article {
   const universePage = universeLink(entity.id.universeSeed);
   const figures = figureSpecsForEntity(entity);
   const morphology = conceptLink("morphology", meta.morphology);
-  const systems = detail.systems.map((system) => link(systemIdFor(entity.id, system.id), system.name));
+  const catalog = getSystemCatalog(detail);
+  const systems = catalog
+    .sample(24, detail.meta.seed)
+    .map((sysId) => catalog.resolveSystem(sysId))
+    .filter((system): system is StarSystem => system !== null)
+    .map((system) => link(systemIdFor(entity.id, system.id), system.name));
   const races = detail.races.map((race) => raceLink(entity, race.id));
   const cultures = detail.cultures.map((culture) => cultureLink(entity, culture.id));
   const clusters = detail.clusters.map((cluster, clusterId) =>
@@ -408,7 +414,7 @@ export function buildGalaxyArticle(entity: ResolvedEntity): Article {
   const facts = {
     name: meta.name,
     morphology: meta.morphology,
-    systems: detail.systems.length,
+    systems: detail.catalogTotal.toLocaleString("en-US"),
     races: detail.races.length,
     cultures: detail.cultures.length,
     age: meta.ageGyr.toFixed(2),
@@ -427,7 +433,7 @@ export function buildGalaxyArticle(entity: ResolvedEntity): Article {
       conceptRow("Morphology", "morphology", meta.morphology),
       { label: "Age", value: `${meta.ageGyr.toFixed(2)} billion years` },
       { label: "Radius", value: `${meta.radiusKpc.toFixed(1)} kpc` },
-      { label: "Star systems", value: String(detail.systems.length) },
+      { label: "Star systems", value: detail.catalogTotal.toLocaleString("en-US") },
       { label: "Estimated stars", value: `${meta.starCountBillions.toFixed(1)} billion` },
       { label: "Estimated population", value: `~${population.toLocaleString("en-US")} residents` },
     ],
@@ -439,7 +445,7 @@ export function buildGalaxyArticle(entity: ResolvedEntity): Article {
         `${meta.name} has an estimated radius of ${meta.radiusKpc.toFixed(1)} kiloparsecs and ${meta.armCount} spiral arms.`,
       ], [morphology], figures),
       section("Star Systems", [
-        `${detail.systems.length} generated systems are associated with this galaxy.`,
+        `${detail.catalogTotal.toLocaleString("en-US")} catalogued star systems belong to this galaxy (representative sample shown).`,
       ], systems),
       section("Inhabitants", [
         `The generated population includes ${detail.races.length} races and ${detail.cultures.length} cultures.`,
@@ -463,13 +469,15 @@ export function buildClusterArticle(entity: ResolvedEntity): Article {
   assertKind(entity, "cluster");
   const cluster = entity.payload as StarCluster;
   const detail = entity.galaxy!;
+  const catalog = getSystemCatalog(detail);
   const id = galaxyId(entity.id);
-  const members = detail.systems.filter(
-    (system) => Math.hypot(system.x - cluster.x, system.y - cluster.y) <= cluster.radius,
-  );
+  const members = (cluster.sampleSystemIds ?? [])
+    .map((sysId) => catalog.resolveSystem(sysId))
+    .filter((system): system is StarSystem => system !== null);
+  const memberCount = cluster.memberCount ?? members.length;
   const memberLinks = members.map((system) => link(systemIdFor(entity.id, system.id), system.name));
   const typeLink = conceptLink("cluster-type", cluster.type);
-  const facts = { name: entity.title, type: cluster.type, members: members.length };
+  const facts = { name: entity.title, type: cluster.type, members: memberCount };
   return article(
     entity,
     lead(entity, [
@@ -479,11 +487,11 @@ export function buildClusterArticle(entity: ResolvedEntity): Article {
     [
       { label: "Type", value: cluster.type, link: typeLink ?? undefined },
       { label: "Radius", value: `${cluster.radius.toFixed(1)} pc` },
-      { label: "Member systems", value: String(members.length) },
+      { label: "Member systems", value: String(memberCount) },
     ],
     [
       section("Overview", [`${entity.title} is located within ${detail.meta.name}.`], [typeLink]),
-      section("Members", [`${members.length} systems fall within the cluster's generated radius.`], memberLinks),
+      section("Members", [`${memberCount} systems fall within the cluster's generated radius.`], memberLinks),
       section("Location", [`The cluster centre is at (${cluster.x.toFixed(1)}, ${cluster.y.toFixed(1)}) in galaxy coordinates.`], [
         link(id, detail.meta.name),
       ], figureSpecsForEntity(entity)),
@@ -496,11 +504,11 @@ export function buildRegionArticle(entity: ResolvedEntity): Article {
   assertKind(entity, "region");
   const region = entity.payload as DerivedRegion;
   const detail = entity.galaxy!;
+  const catalog = getSystemCatalog(detail);
   const id = galaxyId(entity.id);
-  const systemsById = new Map(detail.systems.map((system) => [system.id, system]));
-  const systems = region.systemIds
-    .map((systemId) => systemsById.get(systemId))
-    .filter((system): system is StarSystem => system !== undefined);
+  const systems = region.sampleSystemIds
+    .map((systemId) => catalog.resolveSystem(systemId))
+    .filter((system): system is StarSystem => system !== null);
   const systemLinks = systems.map((system) => link(systemIdFor(entity.id, system.id), system.name));
   const cultures = region.cultureIds.map((cultureId) => cultureLink(entity, cultureId));
   const industries = deriveIndustries(detail)
@@ -601,7 +609,7 @@ export function buildSystemArticle(entity: ResolvedEntity): Article {
 export function buildStarArticle(entity: ResolvedEntity): Article {
   assertKind(entity, "star");
   const star = entity.payload as Star;
-  const system = entity.galaxy!.systems.find((candidate) => candidate.id === entity.id.systemId)!;
+  const system = getSystemCatalog(entity.galaxy!).resolveSystem(entity.id.systemId)!;
   const id = galaxyId(entity.id);
   const systemLink = link({ ...id, kind: "system", systemId: system.id }, system.name);
   const spectralLink = conceptLink("spectral-class", star.spectral);

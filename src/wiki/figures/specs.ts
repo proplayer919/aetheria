@@ -1,5 +1,6 @@
 import type { ExplorerState, Scale } from "../../types";
 import { encodePath } from "../ids";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { UNIVERSE_SECTOR_SIZE } from "../../universe/sectors";
 import type { FigureSpec } from "../content/types";
 import type { ResolvedEntity } from "../resolve";
@@ -119,21 +120,14 @@ function buildState(
     : null;
   if (kind === "cluster" && !cluster) return null;
 
-  const systemId = "systemId" in entity.id ? entity.id.systemId : null;
-  let systemIndex = systemId === null
-    ? 0
-    : galaxy.systems.findIndex((system) => system.id === systemId);
+  const catalog = getSystemCatalog(galaxy);
+  const rawSystemId = "systemId" in entity.id ? entity.id.systemId : null;
+  let targetSystemId = rawSystemId ?? galaxy.races.find((r) => r.homeSystemId !== null)?.homeSystemId ?? 0;
   if (cluster) {
-    systemIndex = galaxy.systems.reduce((closestIndex, system, index) => {
-      const closest = galaxy.systems[closestIndex];
-      return Math.hypot(system.x - cluster.x, system.y - cluster.y) <
-        Math.hypot(closest.x - cluster.x, closest.y - cluster.y)
-        ? index
-        : closestIndex;
-    }, 0);
+    targetSystemId = catalog.nearestSystems(cluster.x, cluster.y, 1, galaxy.worldRadius * 2)[0] ?? targetSystemId;
   }
-  if (systemIndex < 0) return null;
-  const system = galaxy.systems[systemIndex];
+  const system = catalog.resolveSystem(targetSystemId);
+  if (!system) return null;
 
   const planetId = "planetId" in entity.id ? entity.id.planetId : null;
   const planetIndex = planetId === null
@@ -187,7 +181,7 @@ function buildState(
     galaxy,
     selectedRaceId: "raceId" in entity.id ? entity.id.raceId : system.raceId ?? 0,
     selectedCultureId: "cultureId" in entity.id ? entity.id.cultureId : system.cultureId ?? 0,
-    selectedSystemId: systemIndex,
+    selectedSystemId: system.id,
     selectedPlanetId: planetIndex,
     selectedBiomeId: biomeIndex,
     selectedSettlementId: settlementIndex,

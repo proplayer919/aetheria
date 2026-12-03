@@ -1,3 +1,4 @@
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { hashSeed, pickMany } from "../../lib/prng";
 import type {
   ArchitecturalTradition,
@@ -246,7 +247,7 @@ function worldContext(entity: ResolvedEntity): {
 } | null {
   const { id } = entity;
   if (!("systemId" in id) || !("planetId" in id) || !entity.galaxy) return null;
-  const system = entity.galaxy.systems.find((candidate) => candidate.id === id.systemId);
+  const system = getSystemCatalog(entity.galaxy).resolveSystem(id.systemId);
   const planet = system?.planets.find((candidate) => candidate.id === id.planetId);
   return system && planet ? { system, planet } : null;
 }
@@ -261,7 +262,7 @@ export function buildRaceArticle(entity: ResolvedEntity): Article {
     .filter((culture): culture is Culture => culture !== undefined);
   const homeSystem = race.homeSystemId === null
     ? undefined
-    : galaxy.systems.find((system) => system.id === race.homeSystemId);
+    : getSystemCatalog(galaxy).resolveSystem(race.homeSystemId) ?? undefined;
   const homePlanet = homeSystem && race.homePlanetId !== null
     ? homeSystem.planets.find((planet) => planet.id === race.homePlanetId)
     : undefined;
@@ -333,9 +334,10 @@ export function buildCultureArticle(entity: ResolvedEntity): Article {
   const galaxy = entity.galaxy;
   if (!galaxy) throw new Error("Expected galaxy data for culture");
   const race = galaxy.races.find((candidate) => candidate.id === culture.raceId);
+  const catalog = getSystemCatalog(galaxy);
   const systems = culture.sampleSystemIds
-    .map((systemId) => galaxy.systems.find((system) => system.id === systemId))
-    .filter((system): system is StarSystem => system !== undefined);
+    .map((systemId) => catalog.resolveSystem(systemId))
+    .filter((system): system is StarSystem => system !== null);
   const industries = industriesForCulture(galaxy, culture.id);
   const language = culture.language;
   const currency = galaxy.currencies.find((candidate) => candidate.id === culture.currencyId);
@@ -463,8 +465,10 @@ export function buildArchitectureArticle(entity: ResolvedEntity): Article {
   const culturePage = cultureLink(entity.id, galaxy, culture.id);
   const buildingLinks: ArticleLink[] = [];
 
-  for (const system of galaxy.systems) {
-    if (system.cultureId !== culture.id) continue;
+  const catalog = getSystemCatalog(galaxy);
+  for (const systemId of culture.sampleSystemIds) {
+    const system = catalog.resolveSystem(systemId);
+    if (!system || system.cultureId !== culture.id) continue;
     for (const planet of system.planets) {
       if (planet.isBelt) continue;
       for (const settlement of planet.cartography.settlements) {
@@ -886,12 +890,13 @@ export function buildIndustryArticle(entity: ResolvedEntity): Article {
     .filter((currency): currency is Currency => currency !== undefined);
   const currencyLinks = currencies.map((currency) => currencyLink(entity.id, currency));
   const settlements = industry.settlements.map((settlement) => settlementLink(entity.id, settlement));
+  const catalog = getSystemCatalog(galaxy);
   const systems = industry.systemIds.map((systemId) => {
-    const system = galaxy.systems.find((candidate) => candidate.id === systemId);
+    const system = catalog.resolveSystem(systemId);
     return system ? systemLink(entity.id, system.id, system.name) : null;
   });
   const linkedPlanets = industry.settlements.map((settlement) => {
-    const system = galaxy.systems.find((candidate) => candidate.id === settlement.systemId);
+    const system = catalog.resolveSystem(settlement.systemId);
     const planet = system?.planets.find((candidate) => candidate.id === settlement.planetId);
     return system && planet
       ? planetLink(entity.id, system.id, planet.id, planet.name)
@@ -900,7 +905,7 @@ export function buildIndustryArticle(entity: ResolvedEntity): Article {
   const mineralNames = new Set(industry.mineralNames);
   const speciesNames = new Set(industry.speciesNames);
   const resourceLinks = industry.systemIds.flatMap((systemId) => {
-    const system = galaxy.systems.find((candidate) => candidate.id === systemId);
+    const system = catalog.resolveSystem(systemId);
     if (!system) return [];
     return system.planets.flatMap((planet) => {
       if (planet.isBelt) return [];

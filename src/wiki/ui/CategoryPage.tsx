@@ -35,7 +35,13 @@ export function CategoryPage() {
     <section className="listing-page">
       <p className="eyebrow">Category</p>
       <h1>{category.title}</h1>
-      <p className="page-intro">{category.description}</p>
+      <p className="page-intro">
+        {category.description}{" "}
+        <span className="muted">
+          (showing {category.entries.length}
+          {category.totalEstimate !== null ? ` of ~${category.totalEstimate.toLocaleString()}` : ""})
+        </span>
+      </p>
       {category.entries.length === 0 ? (
         <p className="empty-state">No pages are listed in this category.</p>
       ) : (

@@ -1,9 +1,12 @@
+import { getSystemCatalog } from "../galaxy/systemCatalog";
 import type { GalaxyDetail, Settlement, SolidPlanet, StarSystem } from "../types";
 import { slugify } from "./ids";
 
 export interface DerivedRegion {
   slug: string;
   name: string;
+  systemCount: number;
+  sampleSystemIds: number[];
   systemIds: number[];
   cultureIds: number[];
 }
@@ -57,26 +60,49 @@ function uniqueRegionSlug(name: string, index: number, used: Set<string>): strin
 }
 
 export function deriveRegions(galaxy: GalaxyDetail): DerivedRegion[] {
+  const catalog = getSystemCatalog(galaxy);
+  const sampleIds = catalog.sample(512, galaxy.meta.seed);
   const systemsByName = new Map<string, StarSystem[]>();
-  for (const system of galaxy.systems) {
+
+  const seedRegionNames =
+    galaxy.meta.morphology === "Elliptical"
+      ? ["Galactic Bulge", "Spheroid Halo"]
+      : galaxy.meta.morphology.includes("Spiral")
+        ? ["Galactic Bulge", ...Array.from({ length: Math.max(1, galaxy.meta.armCount) }, (_, i) => `Spiral Arm ${i + 1}`)]
+        : ["Galactic Core", "Starburst Knot"];
+  for (const name of seedRegionNames) {
+    systemsByName.set(name, []);
+  }
+
+  let sampleSize = 0;
+  for (const id of sampleIds) {
+    const system = catalog.resolveSystem(id);
+    if (!system) continue;
+    sampleSize++;
     const systems = systemsByName.get(system.region);
     if (systems) systems.push(system);
     else systemsByName.set(system.region, [system]);
   }
 
   const usedSlugs = new Set<string>();
-  return Array.from(systemsByName, ([name, systems], index) => {
+  const regions = Array.from(systemsByName, ([name, systems], index) => {
     const cultureIds = new Set<number>();
     for (const system of systems) {
       if (system.cultureId !== null) cultureIds.add(system.cultureId);
     }
+    const sampleSystemIds = systems.map((system) => system.id);
+    const systemCount = sampleSize > 0 ? Math.round((galaxy.catalogTotal * systems.length) / sampleSize) : 0;
     return {
       slug: uniqueRegionSlug(name, index, usedSlugs),
       name,
-      systemIds: systems.map((system) => system.id),
+      systemCount,
+      sampleSystemIds,
+      systemIds: sampleSystemIds,
       cultureIds: Array.from(cultureIds),
     };
   });
+
+  return regions.sort((left, right) => right.systemCount - left.systemCount);
 }
 
 function settlementRefs(
@@ -160,10 +186,11 @@ export function deriveIndustries(galaxy: GalaxyDetail): DerivedIndustry[] {
     }
   }
 
+  const catalog = getSystemCatalog(galaxy);
   for (const culture of galaxy.cultures) {
-    const controlledSystemIds = new Set(culture.sampleSystemIds);
-    for (const system of galaxy.systems) {
-      if (!controlledSystemIds.has(system.id)) continue;
+    for (const systemId of culture.sampleSystemIds) {
+      const system = catalog.resolveSystem(systemId);
+      if (!system) continue;
 
       for (const planet of system.planets) {
         if (planet.isBelt || planet.geology.minerals.length === 0) continue;

@@ -1,3 +1,4 @@
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import {
   createContext,
   useCallback,
@@ -77,7 +78,7 @@ function populationFact(entity: ResolvedEntity): string | null {
   }
   if (!galaxy || !("systemId" in id)) return null;
 
-  const system = galaxy.systems.find((candidate) => candidate.id === id.systemId);
+  const system = getSystemCatalog(galaxy).resolveSystem(id.systemId);
   if (!system) return null;
   if (id.kind === "system") {
     return `Population estimate: ~${estimateSystemPopulation(system).toLocaleString("en-US")} residents`;

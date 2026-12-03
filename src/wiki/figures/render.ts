@@ -1,3 +1,4 @@
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { renderBiomeScale } from "../../render/scales/biome";
 import { renderGalaxyScale } from "../../render/scales/galaxy";
 import { renderPlanetScale } from "../../render/scales/planet";
@@ -48,7 +49,7 @@ function mineralSvg(mineral: Mineral): string {
 function solidPlanet(entity: ResolvedEntity): SolidPlanet | null {
   const { id } = entity;
   if (!entity.galaxy || !("systemId" in id) || !("planetId" in id)) return null;
-  const system = entity.galaxy.systems.find((candidate) => candidate.id === id.systemId);
+  const system = getSystemCatalog(entity.galaxy).resolveSystem(id.systemId);
   const planet = system?.planets.find((candidate) => candidate.id === id.planetId);
   return planet && !planet.isBelt ? planet : null;
 }

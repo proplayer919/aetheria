@@ -1,3 +1,4 @@
+import { getSystemCatalog } from "../galaxy/systemCatalog";
 import type { Building, GalaxyDetail, Planet, Settlement, StarSystem } from "../types";
 
 type PopulatedSettlement = Pick<Settlement, "population">;
@@ -16,8 +17,20 @@ export function estimateSystemPopulation(system: Pick<StarSystem, "planets">): n
   return system.planets.reduce((total, planet) => total + estimatePlanetPopulation(planet), 0);
 }
 
-export function estimateGalaxyPopulation(galaxy: Pick<GalaxyDetail, "systems">): number {
-  return galaxy.systems.reduce((total, system) => total + estimateSystemPopulation(system), 0);
+export function estimateGalaxyPopulation(galaxy: GalaxyDetail): number {
+  const catalog = getSystemCatalog(galaxy);
+  const sampleIds = catalog.sample(64, galaxy.meta.seed);
+  if (sampleIds.length === 0) return 0;
+  let samplePop = 0;
+  let count = 0;
+  for (const id of sampleIds) {
+    const sys = catalog.resolveSystem(id);
+    if (!sys) continue;
+    samplePop += estimateSystemPopulation(sys);
+    count++;
+  }
+  if (count === 0) return 0;
+  return Math.round((samplePop / count) * galaxy.catalogTotal);
 }
 
 function buildingPopulationWeight(role: string): number {
