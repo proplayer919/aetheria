@@ -21,12 +21,12 @@ function entity(path: string) {
 
 describe("world articles", () => {
   it("does not repeat a planet's type and orbital distance in its lead", () => {
-    const article = buildPlanetArticle(entity("42078/g/23/-43/3/sys/2/pl/0"));
+    const article = buildPlanetArticle(entity("42078/g/23/-43/3/sys/14138924355/pl/0"));
 
-    expect(article.title).toBe("Zhuuzha");
+    expect(article.title).toBe("Kyi-khaazhaar");
     expect(article.lead).toHaveLength(1);
     expect(article.lead[0]).toContain("Volcanic Scoria");
-    expect(article.lead[0]).toContain("0.33 AU");
+    expect(article.lead[0]).toContain("0.29 AU");
   });
 
   it.each([
@@ -59,7 +59,7 @@ describe("world articles", () => {
   });
 
   it("uses abiotic conditions for a world without a biosphere", () => {
-    const article = buildPlanetArticle(entity("42077/g/0/0/0/sys/0/pl/0"));
+    const article = buildPlanetArticle(entity("42077/g/0/0/0/sys/0/pl/1"));
     expect(article.sections.some((section) => section.heading === "Abiotic Conditions")).toBe(true);
     expect(article.sections.some((section) => section.heading === "Biosphere")).toBe(false);
   });
@@ -79,7 +79,7 @@ describe("world articles", () => {
   });
 
   it("builds a belt planet without solid-world sections or figures", () => {
-    const article = buildPlanetArticle(entity("42077/g/0/0/0/sys/12/pl/3"));
+    const article = buildPlanetArticle(entity("42077/g/0/0/0/sys/0/pl/3"));
     expect(article.sections.map((section) => section.heading)).toEqual(["Overview", "Orbit", "System", "History"]);
     expect(article.figures).toEqual([]);
     expect(article.infobox.find((row) => row.label === "Estimated population")?.value).toBe("0 residents");
@@ -88,7 +88,7 @@ describe("world articles", () => {
   it("includes the total settlement population estimate in a planet data table", () => {
     const article = buildPlanetArticle(entity("42077/g/0/0/0/sys/0/pl/0"));
     const planet = entity("42077/g/0/0/0/sys/0/pl/0").payload;
-    if (planet.isBelt) throw new Error("expected a solid planet");
+    if (!("isBelt" in planet) || planet.isBelt) throw new Error("expected a solid planet");
     const expectedPopulation = planet.cartography.settlements.reduce(
       (total, settlement) => total + settlement.population,
       0,

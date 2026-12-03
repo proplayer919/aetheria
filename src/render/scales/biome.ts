@@ -1,10 +1,11 @@
 import { hashSeed, randFloat, randRange } from "../../lib/prng";
 import type { ExplorerState } from "../../types";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { getBiomeTopDownCanvas } from "../textures";
 
 export function renderBiomeScale(ctx: CanvasRenderingContext2D, w: number, h: number, state: ExplorerState): void {
   const gal = state.galaxy;
-  const sys = gal?.systems[state.selectedSystemId];
+  const sys = gal ? getSystemCatalog(gal).resolveSystem(state.selectedSystemId) : null;
   const p = sys?.planets[state.selectedPlanetId];
   if (!p || p.isBelt) return;
 

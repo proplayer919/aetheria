@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { getUniverseSector } from "../../universe/sectors";
-import { generateGalaxyDetail } from "../generateGalaxy";
+import { clearGalaxyCache, generateGalaxyDetail } from "../generateGalaxy";
 import { getSystemCatalog } from "../systemCatalog";
 
 const detail = generateGalaxyDetail(getUniverseSector(0, 0, 42077).galaxies[0]);
 
 describe("catalog galaxy generation", () => {
-  it("publishes a finite total and no decorative star field", () => {
+  it("publishes a finite total and no fixed system array", () => {
     expect(detail.catalogTotal).toBe(getSystemCatalog(detail).total);
-    expect(detail.starField).toHaveLength(0);
-    expect(detail.systems.length).toBeGreaterThan(0);
-    expect(detail.systems.length).toBeLessThanOrEqual(512);
+    expect("starField" in detail).toBe(false);
+    expect("systems" in detail).toBe(false);
   });
 
   it("gives every living race a resolvable habitable home", () => {
@@ -45,5 +44,15 @@ describe("catalog galaxy generation", () => {
       expect(cluster.sampleSystemIds!.length).toBeLessThanOrEqual(16);
     }
     expect(generateGalaxyDetail(getUniverseSector(0, 0, 42077).galaxies[0]).clusters).toEqual(detail.clusters);
+  });
+
+  it("clears the catalog with the galaxy cache", () => {
+    const meta = getUniverseSector(0, 0, 42077).galaxies[0];
+    const first = generateGalaxyDetail(meta);
+    const firstCatalog = getSystemCatalog(first);
+    clearGalaxyCache();
+    const second = generateGalaxyDetail(meta);
+    expect(second).not.toBe(first);
+    expect(getSystemCatalog(second)).not.toBe(firstCatalog);
   });
 });

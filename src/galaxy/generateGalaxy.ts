@@ -1,7 +1,6 @@
 import { hashSeed, pick, randFloat, randInt, randRange } from "../lib/prng";
 import type {
   ArchitecturalTradition,
-  BackgroundStar,
   Culture,
   Currency,
   Ethos,
@@ -12,11 +11,10 @@ import type {
   Race,
   Reckoning,
   StarCluster,
-  StarSystem,
 } from "../types";
 import { AlienLanguage } from "../xenology/AlienLanguage";
 import { RACE_PALETTES } from "./catalog";
-import { createSystemCatalog, type SystemCatalog } from "./systemCatalog";
+import { createSystemCatalog, clearSystemCatalogCache, type SystemCatalog } from "./systemCatalog";
 
 const galaxyDetailCache = new Map<number, GalaxyDetail>();
 
@@ -241,6 +239,7 @@ function generateReckonings(seed: number, cultures: Culture[]): Reckoning[] {
 
 export function clearGalaxyCache(): void {
   galaxyDetailCache.clear();
+  clearSystemCatalogCache();
 }
 
 function generateStarClusters(galaxySeed: number, catalog: SystemCatalog): StarCluster[] {
@@ -448,8 +447,8 @@ export function generateGalaxyDetail(galaxyMeta: GalaxyMeta): GalaxyDetail {
     const candidates = catalog.nearestSystems(
       race.cradleX,
       race.cradleY,
-      512,
-      galWorldRadius * 0.15,
+      1,
+      galWorldRadius * 0.05,
       (system) => system.planets.some((planet) => !planet.isBelt && planet.hasBiosphere),
     );
     const homeId = candidates[0];
@@ -480,25 +479,6 @@ export function generateGalaxyDetail(galaxyMeta: GalaxyMeta): GalaxyDetail {
 
   const clusters = generateStarClusters(gSeed, catalog);
 
-  const transitionalIds = new Set<number>();
-  for (const race of races) {
-    if (race.homeSystemId !== null) transitionalIds.add(race.homeSystemId);
-  }
-  for (const cluster of clusters) {
-    for (const id of cluster.sampleSystemIds ?? []) {
-      if (transitionalIds.size < 512) transitionalIds.add(id);
-    }
-  }
-  for (const id of catalog.sample(240, galaxyMeta.seed)) {
-    if (transitionalIds.size < 512) transitionalIds.add(id);
-  }
-
-  const systems: StarSystem[] = [];
-  for (const id of transitionalIds) {
-    const sys = catalog.resolveSystem(id);
-    if (sys) systems.push(sys);
-  }
-
   const detail: GalaxyDetail = {
     meta: galaxyMeta,
     worldRadius: galWorldRadius,
@@ -506,8 +486,6 @@ export function generateGalaxyDetail(galaxyMeta: GalaxyMeta): GalaxyDetail {
     cultures,
     currencies,
     reckonings,
-    starField: [],
-    systems,
     clusters,
     catalogTotal: catalog.total,
   };

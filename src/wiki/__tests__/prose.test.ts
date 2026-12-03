@@ -49,7 +49,7 @@ describe("prose", () => {
       sy: 0,
       index: 0,
       systemId: 0,
-      planetId: 0,
+      planetId: 1,
     });
     expect(planet).not.toBeNull();
     expect(categoriesForEntity(planet!)).toEqual([
@@ -63,7 +63,7 @@ describe("prose", () => {
       sy: 0,
       index: 0,
       systemId: 0,
-      planetId: 2,
+      planetId: 0,
     });
     expect(inhabitedPlanet).not.toBeNull();
     expect(categoriesForEntity(inhabitedPlanet!)).toHaveLength(2);

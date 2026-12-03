@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { estimateGalaxyPopulation } from "../../planet/population";
 import { deriveRegions } from "../derive";
 import { parsePath } from "../ids";
 import { resolveEntity } from "../resolve";
@@ -54,16 +55,7 @@ describe("cosmic articles", () => {
   it("includes total population estimates in galaxy and system data tables", () => {
     const galaxyEntity = entity("42077/g/0/0/0");
     const galaxyArticle = buildGalaxyArticle(galaxyEntity);
-    const expectedGalaxyPopulation = galaxyEntity.galaxy!.systems.reduce(
-      (total, system) => total + system.planets.reduce(
-        (systemTotal, planet) => systemTotal + (planet.isBelt
-          ? 0
-          : planet.cartography.settlements.reduce((settlementTotal, settlement) =>
-              settlementTotal + settlement.population, 0)),
-        0,
-      ),
-      0,
-    );
+    const expectedGalaxyPopulation = estimateGalaxyPopulation(galaxyEntity.galaxy!);
     expect(galaxyArticle.infobox.find((row) => row.label === "Estimated population")?.value)
       .toBe(`~${expectedGalaxyPopulation.toLocaleString("en-US")} residents`);
 

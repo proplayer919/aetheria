@@ -1,5 +1,5 @@
 import type { ExplorerState } from "../../types";
-import { estimateSystemPopulation } from "../../planet/population";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 
 export function renderGalaxyScale(
   ctx: CanvasRenderingContext2D,
@@ -11,6 +11,8 @@ export function renderGalaxyScale(
   const gal = state.galaxy;
   if (!gal) return;
   state.hoverTargets = [];
+
+  const catalog = getSystemCatalog(gal);
 
   ctx.save();
   ctx.translate(w / 2 + state.camera.x, h / 2 + state.camera.y);
@@ -51,15 +53,17 @@ export function renderGalaxyScale(
     ctx.restore();
   }
 
-  const starScale = Math.max(0.75, Math.min(2.2, state.camera.zoom * 0.9));
-  for (let i = 0; i < gal.starField.length; i++) {
-    const st = gal.starField[i];
-    ctx.fillStyle = st.color;
-    ctx.globalAlpha = st.alpha;
-    ctx.fillRect(st.x, st.y, st.size / starScale, st.size / starScale);
-  }
-  ctx.globalAlpha = 1.0;
-
+  const ze = state.camera.zoom;
+  const budget = ze < 1.5 ? 6000 : ze < 4 ? 3000 : 1200;
+  const view = {
+    centreX: -state.camera.x / ze,
+    centreY: -state.camera.y / ze,
+    halfWidth: w / (2 * ze),
+    halfHeight: h / (2 * ze),
+    zoom: ze,
+    budget,
+  };
+  const stubs = catalog.systemsInView(view);
   const sphereFade = Math.max(0.14, Math.min(1.0, 2.6 - state.camera.zoom * 0.3));
   if (!clusterFocus) {
     gal.races.forEach((race) => {
@@ -104,69 +108,69 @@ export function renderGalaxyScale(
     });
   }
 
-  gal.systems.forEach((sys) => {
-    const race = sys.raceId !== null ? gal.races[sys.raceId] : null;
-    const isSelectedSys = sys.id === state.selectedSystemId;
-    const isCradle = sys.planets.some((p) => p.isCradleHomeworld);
-    const primaryStar = sys.stars[0];
+  stubs.forEach((stub) => {
+    const isSelectedSys = stub.systemId === state.selectedSystemId;
+    const isCradle = stub.isCradleCandidate;
 
-    const baseRadius = (isCradle ? 5.2 : sys.stars.length > 1 ? 3.8 : 2.9) / Math.pow(state.camera.zoom, 0.35);
+    const baseRadius = (isCradle ? 5.2 : stub.starCount > 1 ? 3.8 : 2.9) / Math.pow(state.camera.zoom, 0.35);
 
-    ctx.fillStyle = race ? race.palette.primary : primaryStar.color;
+    ctx.fillStyle = stub.starColor;
     ctx.globalAlpha = isCradle ? 0.45 : 0.28;
     ctx.beginPath();
-    ctx.arc(sys.x, sys.y, baseRadius * 2.4, 0, Math.PI * 2);
+    ctx.arc(stub.x, stub.y, baseRadius * 2.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1.0;
 
-    ctx.fillStyle = primaryStar.color;
+    ctx.fillStyle = stub.starColor;
     ctx.beginPath();
-    ctx.arc(sys.x, sys.y, baseRadius, 0, Math.PI * 2);
+    ctx.arc(stub.x, stub.y, baseRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    if (state.camera.zoom > 1.35 && sys.stars.length > 1) {
-      const comp = sys.stars[1];
-      ctx.fillStyle = comp.color;
+    if (state.camera.zoom > 1.35 && stub.starCount > 1) {
+      ctx.fillStyle = stub.starColor;
       ctx.beginPath();
-      ctx.arc(sys.x + baseRadius * 1.9, sys.y - baseRadius * 1.2, baseRadius * 0.65, 0, Math.PI * 2);
+      ctx.arc(stub.x + baseRadius * 1.9, stub.y - baseRadius * 1.2, baseRadius * 0.65, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    if (isCradle && race) {
-      ctx.strokeStyle = race.palette.primary;
+    if (isCradle) {
+      ctx.strokeStyle = "#f8fafc";
       ctx.lineWidth = 1.5 / state.camera.zoom;
       ctx.beginPath();
-      ctx.arc(sys.x, sys.y, baseRadius + 4.5 / state.camera.zoom, 0, Math.PI * 2);
+      ctx.arc(stub.x, stub.y, baseRadius + 4.5 / state.camera.zoom, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    if (isCradle || isSelectedSys || state.camera.zoom > 1.45) {
+    if (isCradle || isSelectedSys) {
       ctx.fillStyle = isCradle ? "#f8fafc" : "#cbd5e1";
       const labelSize = clusterFocus ? 10 / state.camera.zoom : Math.max(8, 10 / Math.sqrt(state.camera.zoom));
       ctx.font = `${isCradle ? "600" : "500"} ${labelSize}px Inter, sans-serif`;
       ctx.textAlign = "left";
-      ctx.fillText(`${isCradle ? "★ " : ""}${sys.name}`, sys.x + baseRadius + 5 / state.camera.zoom, sys.y + 3 / state.camera.zoom);
+      ctx.fillText(
+        `${isCradle ? "★ " : ""}System ${stub.systemId}`,
+        stub.x + baseRadius + 5 / state.camera.zoom,
+        stub.y + 3 / state.camera.zoom,
+      );
     }
 
     if (isSelectedSys) {
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.6 / state.camera.zoom;
       ctx.beginPath();
-      ctx.arc(sys.x, sys.y, baseRadius + 8 / state.camera.zoom, 0, Math.PI * 2);
+      ctx.arc(stub.x, stub.y, baseRadius + 8 / state.camera.zoom, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    const screenX = w / 2 + state.camera.x + sys.x * state.camera.zoom;
-    const screenY = h / 2 + state.camera.y + sys.y * state.camera.zoom;
-    const bioCount = sys.planets.filter((p) => p.hasBiosphere).length;
+    const screenX = w / 2 + state.camera.x + stub.x * state.camera.zoom;
+    const screenY = h / 2 + state.camera.y + stub.y * state.camera.zoom;
     state.hoverTargets.push({
       type: "system",
-      id: sys.id,
+      id: stub.systemId,
       x: screenX,
       y: screenY,
       radius: Math.max(9, (baseRadius + 6) * state.camera.zoom),
-      title: `${sys.name}${isCradle ? " (Homeworld System)" : ""}`,
-      sub: `${race ? race.name : "Unclaimed Frontier"} • ${sys.stars.map((s) => s.spectral).join("+")} Star(s) • ${bioCount} Biosphere(s) • ~${estimateSystemPopulation(sys).toLocaleString()} residents`,
+      title: `System ${stub.systemId}${isCradle ? " (Homeworld System)" : ""}`,
+      sub: "Open system",
     });
   });
 

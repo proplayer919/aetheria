@@ -47,11 +47,11 @@
   - `Race.extinct?: boolean`
   - `Culture.systemCount: number` and `Culture.sampleSystemIds: number[]`
 
-- [ ] **Step 0: Remove the physics-plan catalog placeholder**
+- [x] **Step 0: Remove the physics-plan catalog placeholder**
 
 Delete `catalog?: unknown` from `GalaxyDetail` if the physics plan added it. The catalog is reached through `getSystemCatalog`, not a stored untyped field.
 
-- [ ] **Step 1: Write the failing count test**
+- [x] **Step 1: Write the failing count test**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -75,12 +75,12 @@ describe("catalog count contract", () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `npx vitest run src/galaxy/__tests__/catalog-count.test.ts`
 Expected: FAIL because `metallicity` is absent.
 
-- [ ] **Step 3: Implement the metadata fields**
+- [x] **Step 3: Implement the metadata fields**
 
 In `src/universe/sectors.ts`, after `starCountBillions` is known, derive:
 
@@ -95,12 +95,12 @@ Store `metallicity: +metallicity.toFixed(3)` on `GalaxyMeta`.
 
 In `src/types.ts`, make `metallicity: number` required on `GalaxyMeta`. Add `catalogTotal: number` to `GalaxyDetail`. Add `extinct: boolean` to `Race`, initialized `false` in `generateGalaxy.ts`. Change `Culture.systemIds` to `systemCount: number` and `sampleSystemIds: number[]`. Add optional cluster member fields.
 
-- [ ] **Step 4: Run the test and typecheck**
+- [x] **Step 4: Run the test and typecheck**
 
 Run: `npx vitest run src/galaxy/__tests__/catalog-count.test.ts && npm run typecheck`
 Expected: PASS. Temporarily replace `culture.systemIds.push(...)` with a no-op and `culture.systemIds` reads with `culture.sampleSystemIds` until Task 3 lands.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/types.ts src/universe/sectors.ts src/galaxy/generateGalaxy.ts src/galaxy/__tests__/catalog-count.test.ts
@@ -181,7 +181,7 @@ export function getSystemCatalog(detail: GalaxyDetail): SystemCatalog;
 export function clearSystemCatalogCache(): void;
 ```
 
-- [ ] **Step 1: Write failure-first catalog tests**
+- [x] **Step 1: Write failure-first catalog tests**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -267,12 +267,12 @@ describe("system catalog", () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `npx vitest run src/galaxy/__tests__/systemCatalog.test.ts`
 Expected: FAIL because the module does not exist.
 
-- [ ] **Step 3: Implement the quadtree and stubs**
+- [x] **Step 3: Implement the quadtree and stubs**
 
 Implementation rules:
 
@@ -292,12 +292,12 @@ Implementation rules:
 - `nearestSystems` uses a node priority queue ordered by squared distance to the node rectangle, expands the closest node, and stops at `limit` systems or `maxRadius`.
 - `clearSystemCatalogCache()` clears the registry.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `npx vitest run src/galaxy/__tests__/systemCatalog.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/galaxy/systemCatalog.ts src/galaxy/__tests__/systemCatalog.test.ts
@@ -317,7 +317,7 @@ git commit -m "feat: add lazy quadtree system catalog"
 - Consumes: `createSystemCatalog`, `SystemCatalog`.
 - Produces: `GalaxyDetail.catalogTotal`, resolved `Race.homeSystemId`/`homePlanetId`, bounded `Culture.systemCount`/`sampleSystemIds`, deterministic clusters.
 
-- [ ] **Step 1: Write failing generation tests**
+- [x] **Step 1: Write failing generation tests**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -371,12 +371,12 @@ describe("catalog galaxy generation", () => {
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run src/galaxy/__tests__/catalog-generation.test.ts`
 Expected: FAIL because the catalog is not wired into galaxy detail.
 
-- [ ] **Step 3: Implement generation**
+- [x] **Step 3: Implement generation**
 
 Remove the `220` loop and the 4,200-point `starField` loop. Keep race and culture construction. After cultures, currencies, and reckonings exist:
 
@@ -392,12 +392,12 @@ Build 24 clusters from `catalog.sample(24, hashSeed(galaxyMeta.seed, 8000))`: po
 
 Set `detail.systems` to a bounded transitional sample of unique IDs from race homes, cluster samples, and `catalog.sample(240, galaxyMeta.seed)` resolved through the catalog. This keeps old consumers compiling until Task 6 removes `systems`. Set `starField: []`.
 
-- [ ] **Step 4: Run tests and typecheck**
+- [x] **Step 4: Run tests and typecheck**
 
 Run: `npx vitest run src/galaxy/__tests__/catalog-generation.test.ts && npm run typecheck`
 Expected: PASS. Some article tests may now report sampled counts; update them in Task 5.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/galaxy/generateGalaxy.ts src/types.ts src/galaxy/__tests__/catalog-generation.test.ts
@@ -417,7 +417,7 @@ git commit -m "feat: generate galaxies from the lazy catalog"
 - Consumes: `getSystemCatalog(detail).resolveSystem(id)`.
 - Produces: `resolveSystemEntity(detail, systemId)` helper used by every wiki path.
 
-- [ ] **Step 1: Add failing deep-resolution tests**
+- [x] **Step 1: Add failing deep-resolution tests**
 
 ```ts
 it("resolves a high catalog system ID without scanning systems", () => {
@@ -439,12 +439,12 @@ it("returns null outside the catalog", () => {
 
 Update the old assertion `expect(planet?.galaxy?.systems.length).toBe(220)` to assert `catalogTotal > 0` and that the planet resolves from its system address.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run src/wiki/__tests__/resolve.test.ts`
 Expected: FAIL because resolution still searches `detail.systems`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Add:
 
@@ -458,12 +458,12 @@ Replace every `galaxy.detail.systems.find(...)`, `galaxy.systems.find(...)`, and
 
 For `buildFigureState` in `src/wiki/figures/specs.ts`, set `selectedSystemId: system.id`, not `systemIndex`. Update tests that indexed `galaxy.systems[state.selectedSystemId]` to compare `state.selectedSystemId` to `nearest.id`.
 
-- [ ] **Step 4: Run tests**
+- [x] **Step 4: Run tests**
 
 Run: `npx vitest run src/wiki/__tests__/resolve.test.ts src/wiki/__tests__/figure-specs.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/wiki/resolve.ts src/wiki/figures/specs.ts src/wiki/__tests__/resolve.test.ts src/wiki/__tests__/figure-specs.test.ts
@@ -500,7 +500,7 @@ git commit -m "feat: resolve wiki entities through the catalog"
   - `search(query, universeSeed, gazetteer, visited, galaxyScope?)`
   - Galaxy article and cluster article bounded lists.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```ts
 it("reports a total estimate and a bounded resolving sample", () => {
@@ -523,12 +523,12 @@ it("keeps system-ID lookup galaxy-scoped", () => {
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run src/wiki/__tests__/categories.test.ts src/wiki/__tests__/search.test.ts`
 Expected: FAIL because `totalEstimate` and the scope parameter do not exist.
 
-- [ ] **Step 3: Implement wiki sampling**
+- [x] **Step 3: Implement wiki sampling**
 
 - Add `totalEstimate: number | null` to `CategoryResult` and `ArticleLink`-only results set it.
 - Use `getSystemCatalog(galaxy).sample(64, hashSeed(seed, categoryIndex))` for system, planet, mineral, species, settlement, and industry categories. Resolve each sampled system, collect matching entities, cap at 64. Set `totalEstimate = catalog.total` only for system lists; use `null` when no finite population estimate exists.
@@ -547,12 +547,12 @@ Expected: FAIL because `totalEstimate` and the scope parameter do not exist.
   - Global search does not parse system IDs.
 - `CategoryPage` renders `showing {entries.length} of ~{totalEstimate}` when non-null, else `showing {entries.length}`.
 
-- [ ] **Step 4: Run tests**
+- [x] **Step 4: Run tests**
 
 Run: `npx vitest run src/wiki/__tests__/categories.test.ts src/wiki/__tests__/search.test.ts src/wiki/__tests__/cosmic-articles.test.ts src/wiki/__tests__/derive.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/wiki/derive.ts src/wiki/content/cosmic.ts src/wiki/content/civilizations.ts src/wiki/content/concepts.ts src/wiki/categories.ts src/wiki/random.ts src/wiki/search.ts src/wiki/ui/SearchPage.tsx src/wiki/ui/CategoryPage.tsx src/wiki/ui/LanguageTranslator.tsx src/wiki/ui/LinkPreview.tsx src/planet/population.ts src/wiki/content/types.ts src/wiki/__tests__/categories.test.ts src/wiki/__tests__/search.test.ts src/wiki/__tests__/cosmic-articles.test.ts
@@ -581,7 +581,7 @@ git commit -m "feat: sample wiki articles and categories from the catalog"
   - Every renderer resolves the selected system through the catalog.
   - `GalaxyDetail` no longer has `starField` or `systems`.
 
-- [ ] **Step 1: Write failing LOD and renderer tests**
+- [x] **Step 1: Write failing LOD and renderer tests**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -617,12 +617,12 @@ describe("catalog LOD", () => {
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run src/galaxy/__tests__/catalog-lod.test.ts`
 Expected: FAIL because `starField` and `systems` still exist.
 
-- [ ] **Step 3: Implement LOD rendering**
+- [x] **Step 3: Implement LOD rendering**
 
 - Delete `starField` generation, its type, and renderer block.
 - Delete `systems` from `GalaxyDetail` and the transitional sample in `generateGalaxy`.
@@ -644,12 +644,12 @@ const sys = gal ? getSystemCatalog(gal).resolveSystem(state.selectedSystemId) : 
 - `buildFigureState` sets the selected system ID directly.
 - Update `clearWikiCaches` and `clearGalaxyCache` to call `clearSystemCatalogCache`.
 
-- [ ] **Step 4: Run full tests and typecheck**
+- [x] **Step 4: Run full tests and typecheck**
 
 Run: `npm test && npm run typecheck`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/render/scales src/wiki/figures src/wiki src/galaxy src/types.ts src/galaxy/__tests__/catalog-lod.test.ts
@@ -663,7 +663,7 @@ git commit -m "feat: render the galaxy from catalog LOD stubs"
 **Files:**
 - Create: `src/galaxy/__tests__/catalog-performance.test.ts`
 
-- [ ] **Step 1: Add the gate test**
+- [x] **Step 1: Add the gate test**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -695,17 +695,17 @@ describe("catalog performance", () => {
 });
 ```
 
-- [ ] **Step 2: Run it**
+- [x] **Step 2: Run it**
 
 Run: `npx vitest run src/galaxy/__tests__/catalog-performance.test.ts`
 Expected: PASS. If it fails, reduce representative candidates or cache depth, not the budget.
 
-- [ ] **Step 3: Run the full suite**
+- [x] **Step 3: Run the full suite**
 
 Run: `npm test && npm run typecheck`
 Expected: PASS.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/galaxy/__tests__/catalog-performance.test.ts

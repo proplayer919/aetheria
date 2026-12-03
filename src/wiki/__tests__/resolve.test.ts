@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { encodePath, parsePath } from "../ids";
 import { clearWikiCaches, resolveEntity } from "../resolve";
 
@@ -8,10 +9,19 @@ function resolve(path: string) {
   return resolveEntity(id);
 }
 
+function sampledSystems(detail: NonNullable<ReturnType<typeof resolve>>["galaxy"]) {
+  if (!detail) return [];
+  const catalog = getSystemCatalog(detail);
+  return catalog
+    .sample(64)
+    .map((id) => catalog.resolveSystem(id))
+    .filter((system): system is NonNullable<typeof system> => system !== null);
+}
+
 function firstBeltPlanetPath(): string {
   const galaxy = resolve("42077/g/0/0/0");
   if (!galaxy?.galaxy || galaxy.id.kind !== "galaxy") throw new Error("expected galaxy data");
-  for (const system of galaxy.galaxy.systems) {
+  for (const system of sampledSystems(galaxy.galaxy)) {
     for (const planet of system.planets) {
       if (planet.isBelt) {
         return encodePath({ ...galaxy.id, kind: "planet", systemId: system.id, planetId: planet.id });
@@ -24,7 +34,7 @@ function firstBeltPlanetPath(): string {
 function firstBiospherePlanetPath(): string {
   const galaxy = resolve("42077/g/0/0/0");
   if (!galaxy?.galaxy || galaxy.id.kind !== "galaxy") throw new Error("expected galaxy data");
-  for (const system of galaxy.galaxy.systems) {
+  for (const system of sampledSystems(galaxy.galaxy)) {
     for (const planet of system.planets) {
       if (!planet.isBelt && planet.ecology.hasBiosphere && planet.ecology.producers.length > 0) {
         return encodePath({ ...galaxy.id, kind: "planet", systemId: system.id, planetId: planet.id });
@@ -37,7 +47,7 @@ function firstBiospherePlanetPath(): string {
 function firstMoonPlanetPath(): string {
   const galaxy = resolve("42077/g/0/0/0");
   if (!galaxy?.galaxy || galaxy.id.kind !== "galaxy") throw new Error("expected galaxy data");
-  for (const system of galaxy.galaxy.systems) {
+  for (const system of sampledSystems(galaxy.galaxy)) {
     for (const planet of system.planets) {
       if (!planet.isBelt && planet.moons.length > 0) {
         return encodePath({ ...galaxy.id, kind: "planet", systemId: system.id, planetId: planet.id });
@@ -50,7 +60,7 @@ function firstMoonPlanetPath(): string {
 function firstSettledWorldPaths(): { settlement: string; building: string } {
   const galaxy = resolve("42077/g/0/0/0");
   if (!galaxy?.galaxy || galaxy.id.kind !== "galaxy") throw new Error("expected galaxy data");
-  for (const system of galaxy.galaxy.systems) {
+  for (const system of sampledSystems(galaxy.galaxy)) {
     for (const planet of system.planets) {
       if (planet.isBelt || planet.cartography.settlements.length === 0) continue;
       const settlement = planet.cartography.settlements[0];

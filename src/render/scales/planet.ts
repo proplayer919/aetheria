@@ -1,4 +1,5 @@
 import type { ExplorerState } from "../../types";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { formatTemperature } from "../../lib/temperature";
 import { getPlanetRenderedCanvas } from "../textures";
 
@@ -130,7 +131,7 @@ function renderGlobe(
 
 export function renderPlanetScale(ctx: CanvasRenderingContext2D, w: number, h: number, state: ExplorerState): void {
   const gal = state.galaxy;
-  const sys = gal?.systems[state.selectedSystemId];
+  const sys = gal ? getSystemCatalog(gal).resolveSystem(state.selectedSystemId) : null;
   const p = sys?.planets[state.selectedPlanetId];
   if (!p || p.isBelt) return;
   state.hoverTargets = [];

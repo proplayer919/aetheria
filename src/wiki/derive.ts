@@ -61,7 +61,7 @@ function uniqueRegionSlug(name: string, index: number, used: Set<string>): strin
 
 export function deriveRegions(galaxy: GalaxyDetail): DerivedRegion[] {
   const catalog = getSystemCatalog(galaxy);
-  const sampleIds = catalog.sample(512, galaxy.meta.seed);
+  const sampleIds = catalog.sample(128, galaxy.meta.seed);
   const systemsByName = new Map<string, StarSystem[]>();
 
   const seedRegionNames =

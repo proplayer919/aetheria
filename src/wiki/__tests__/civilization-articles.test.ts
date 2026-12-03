@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import type { Article } from "../content/types";
 import { deriveIndustries } from "../derive";
 import { encodePath, parsePath } from "../ids";
@@ -30,8 +31,11 @@ function firstSettledWorldPaths(): { settlement: string; secondSettlement: strin
   if (!galaxyId || galaxyId.kind !== "galaxy") throw new Error("not a galaxy id");
   const galaxy = resolveEntity(galaxyId)?.galaxy;
   if (!galaxy) throw new Error("expected galaxy data");
+  const catalog = getSystemCatalog(galaxy);
 
-  for (const system of galaxy.systems) {
+  for (const systemId of catalog.sample(128)) {
+    const system = catalog.resolveSystem(systemId);
+    if (!system) continue;
     for (const planet of system.planets) {
       if (planet.isBelt || planet.cartography.settlements.length < 2) continue;
       const base = { ...galaxyId, systemId: system.id, planetId: planet.id };
@@ -64,7 +68,7 @@ describe("civilization articles", () => {
     ["42077/g/0/0/0/cur/0", buildCurrencyArticle, ["Overview", "Participating Cultures", "Exchange Rates", "History"]],
     ["42077/g/0/0/0/reck/0", buildReckoningArticle, ["Overview", "Measurement", "Participating Cultures", "Other Reckonings", "History"]],
     ["42077/g/0/0/0/lang/0", buildLanguageArticle, ["Overview", "Phonology", "Grammar", "Lexicon", "Dialects", "History"]],
-    ["42077/g/0/0/0/sys/0/pl/2/sp/predator/0", buildSpeciesArticle, ["Overview", "Ecology", "Trophic Role", "Interaction with Civilization", "History"]],
+    ["42077/g/0/0/0/sys/0/pl/0/sp/predator/0", buildSpeciesArticle, ["Overview", "Ecology", "Trophic Role", "Interaction with Civilization", "History"]],
     [settledWorld.settlement, buildSettlementArticle, ["Overview", "Geography", "Districts and Buildings", "Economy", "History"]],
     [settledWorld.building, buildBuildingArticle, ["Overview", "Function", "District", "History"]],
   ] as const)("builds %s", (path, builder, requiredSections) => {

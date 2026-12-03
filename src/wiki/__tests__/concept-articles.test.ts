@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateGalaxyDetail } from "../../galaxy/generateGalaxy";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { getUniverseSector } from "../../universe/sectors";
 import { conceptForValue, getConcept } from "../concepts";
 import { buildArticle, buildConceptArticle } from "../content";
@@ -41,7 +42,12 @@ describe("buildArticle", () => {
     const galaxyMeta = getUniverseSector(0, 0, 42077).galaxies[0];
     if (!galaxyMeta) throw new Error("no sample galaxy");
     const galaxy = generateGalaxyDetail(galaxyMeta);
-    const planet = galaxy.systems.flatMap((system) => system.planets).find((candidate) => !candidate.isBelt);
+    const catalog = getSystemCatalog(galaxy);
+    const planet = catalog
+      .sample(32)
+      .map((id) => catalog.resolveSystem(id))
+      .flatMap((system) => system?.planets ?? [])
+      .find((candidate) => !candidate.isBelt);
     if (!planet || planet.isBelt) throw new Error("no planet");
     const concept = getConcept(conceptForValue("planet-type", planet.type));
     if (!concept) throw new Error("no concept");

@@ -1,11 +1,12 @@
 import type { ExplorerState } from "../../types";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { estimateBuildingPopulations } from "../../planet/population";
 import { getBiomeTopDownCanvas } from "../textures";
 import { renderBiomeScale } from "./biome";
 
 export function renderSettlementScale(ctx: CanvasRenderingContext2D, w: number, h: number, state: ExplorerState): void {
   const gal = state.galaxy;
-  const sys = gal?.systems[state.selectedSystemId];
+  const sys = gal ? getSystemCatalog(gal).resolveSystem(state.selectedSystemId) : null;
   const p = sys?.planets[state.selectedPlanetId];
   const culture = sys && sys.cultureId !== null && gal ? gal.cultures[sys.cultureId] : null;
   const race = sys && sys.raceId !== null && gal ? gal.races[sys.raceId] : null;

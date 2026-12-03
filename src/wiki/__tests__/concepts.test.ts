@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateGalaxyDetail } from "../../galaxy/generateGalaxy";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { getUniverseSector } from "../../universe/sectors";
 import {
   CONCEPTS,
@@ -143,7 +144,10 @@ describe("concepts", () => {
       values.push(["word-order", culture.language.wordOrder]);
       values.push(["plural-strategy", culture.language.pluralRule]);
     }
-    for (const system of galaxy.systems) {
+    const catalog = getSystemCatalog(galaxy);
+    for (const systemId of catalog.sample(128)) {
+      const system = catalog.resolveSystem(systemId);
+      if (!system) continue;
       for (const star of system.stars) values.push(["spectral-class", star.spectral]);
       for (const planet of system.planets) {
         if (planet.isBelt) continue;

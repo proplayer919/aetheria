@@ -390,10 +390,12 @@ export function createSystemCatalog(input: {
           }
         }
       } else {
-        // Include a single anchor representative from the parent node so zooming preserves continuity
-        if (node.depth > 0 && node.depth <= depthTarget - 1 && result.length < view.budget) {
-          const anchor = stub(node.startId);
-          if (anchor && !seen.has(anchor.systemId) && anchor.x >= minX && anchor.x <= maxX && anchor.y >= minY && anchor.y <= maxY) {
+        // Include the parent's representatives so a representative visible at a
+        // coarser zoom stays visible when the same node is subdivided.
+        if (node.depth > 0 && result.length < view.budget) {
+          for (const anchor of pickNodeRepresentatives(node, 3)) {
+            if (seen.has(anchor.systemId) || result.length >= view.budget) continue;
+            if (anchor.x < minX || anchor.x > maxX || anchor.y < minY || anchor.y > maxY) continue;
             seen.add(anchor.systemId);
             result.push(anchor);
           }
@@ -487,25 +489,28 @@ export function createSystemCatalog(input: {
     const maxRSq = maxRadius * maxRadius;
     let inspected = 0;
 
-    while (queue.length > 0 && found.length < limit && inspected < 2048) {
+    while (queue.length > 0 && inspected < 512) {
       queue.sort((a, b) => a.distSq - b.distSq);
       const { node, distSq } = queue.shift()!;
       if (node.count <= 0 || distSq > maxRSq) continue;
+      if (found.length >= limit && distSq > found[found.length - 1].distSq) continue;
 
       if (isLeaf(node)) {
-        const step = node.count > 16 ? Math.ceil(node.count / 16) : 1;
-        for (let i = 0; i < node.count && found.length < limit; i += step) {
+        for (let i = 0; i < node.count; i++) {
           const id = node.startId + i;
           const s = stub(id);
           if (!s) continue;
           const d2 = (s.x - cx) ** 2 + (s.y - cy) ** 2;
           if (d2 > maxRSq) continue;
+          if (found.length >= limit && d2 > found[found.length - 1].distSq) continue;
           inspected++;
           if (predicate) {
             const sys = resolveSystem(id);
             if (!sys || !predicate(sys)) continue;
           }
           found.push({ id, distSq: d2 });
+          found.sort((a, b) => a.distSq - b.distSq);
+          if (found.length > limit) found.length = limit;
         }
       } else {
         for (const child of childrenOf(node)) {
@@ -519,7 +524,6 @@ export function createSystemCatalog(input: {
       }
     }
 
-    found.sort((a, b) => a.distSq - b.distSq);
     return found.slice(0, limit).map((item) => item.id);
   }
 

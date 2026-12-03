@@ -47,9 +47,14 @@ describe("figure specs", () => {
 
   it("gives a belt no planetary figure", () => {
     const galaxy = entity("42077/g/0/0/0");
-    const beltSys = galaxy.galaxy!.systems.find((s) => s.planets.some((p) => p.isBelt))!;
-    const beltPl = beltSys.planets.find((p) => p.isBelt)!;
-    expect(figureSpecsForEntity(entity(`42077/g/0/0/0/sys/${beltSys.id}/pl/${beltPl.id}`))).toEqual([]);
+    const catalog = getSystemCatalog(galaxy.galaxy!);
+    const beltSystem = catalog
+      .sample(128)
+      .map((id) => catalog.resolveSystem(id))
+      .find((system) => system?.planets.some((planet) => planet.isBelt));
+    if (!beltSystem) throw new Error("expected a belt system");
+    const beltPlanet = beltSystem.planets.find((planet) => planet.isBelt)!;
+    expect(figureSpecsForEntity(entity(`42077/g/0/0/0/sys/${beltSystem.id}/pl/${beltPlanet.id}`))).toEqual([]);
   });
 
   it("is deterministic", () => {

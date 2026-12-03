@@ -13,9 +13,26 @@ import { universeName } from "../../universe/identity";
 
 const SUBTITLE = "From Aetheria, the free encyclopedia";
 const GALAXY_SAMPLE_RADIUS = 2;
-const MAX_GALAXY_SAMPLES = 12;
+const MAX_GALAXY_SAMPLES = 3;
 const MAX_OCCURRENCES_PER_GALAXY = 4;
 const MAX_OCCURRENCES = 20;
+
+const SYSTEM_CONCEPT_KINDS = new Set<ConceptKind>([
+  "spectral-class",
+  "planet-type",
+  "atmosphere-gas",
+  "crust-regime",
+  "tectonic-state",
+  "ecology-status",
+  "biome-kind",
+  "rock-class",
+  "crystal-system",
+  "luster",
+  "settlement-role",
+  "urban-plan",
+  "building-role",
+  "building-shape",
+]);
 
 function conceptSeed(concept: ConceptDefinition, universeSeed: number): number {
   let seed = hashSeed(universeSeed, concept.id.kind.length);
@@ -87,93 +104,107 @@ function collectOccurrences(
     );
   }
   const catalog = getSystemCatalog(galaxy);
-  for (const id of catalog.sample(32, galaxy.meta.seed)) {
-    const system = catalog.resolveSystem(id);
-    if (!system) continue;
-    const systemPage = systemId(baseId, system.id);
-    for (const star of system.stars) {
-      add(
-        "spectral-class",
-        star.spectral,
-        { ...systemPage, kind: "star", starId: star.index },
-        `${star.spectral}-class star ${star.index + 1} in ${system.name}`,
-      );
-    }
-
-    for (const planet of system.planets) {
-      const planetPage = planetId(baseId, system, planet);
-      add("planet-type", planet.type, planetPage, planet.name);
-      if (planet.isBelt) continue;
-
-      for (const gas of planet.atmosphere) {
-        add("atmosphere-gas", gas.gas, planetPage, `${gas.gas} in ${planet.name}`);
-      }
-      add("crust-regime", planet.geology.crustRegime, { ...planetPage, kind: "geology" }, `Geology of ${planet.name}`);
-      add("tectonic-state", planet.geology.tectonics, { ...planetPage, kind: "geology" }, `Geology of ${planet.name}`);
-      add("ecology-status", planet.ecology.status, planetPage, planet.name);
-
-      for (const biome of planet.cartography.biomes) {
+  if (SYSTEM_CONCEPT_KINDS.has(target.kind)) {
+    for (const id of catalog.sample(32, galaxy.meta.seed)) {
+      const system = catalog.resolveSystem(id);
+      if (!system) continue;
+      const systemPage = systemId(baseId, system.id);
+      for (const star of system.stars) {
         add(
-          "biome-kind",
-          biome.kind,
-          { ...planetPage, kind: "biome", biomeId: biome.id },
-          biome.name,
+          "spectral-class",
+          star.spectral,
+          { ...systemPage, kind: "star", starId: star.index },
+          `${star.spectral}-class star ${star.index + 1} in ${system.name}`,
         );
       }
-      for (const [rockId, rock] of planet.geology.rocks.entries()) {
-        add(
-          "rock-class",
-          rock.class,
-          { ...planetPage, kind: "rock", rockId },
-          rock.name,
-        );
-      }
-      for (const [mineralId, mineral] of planet.geology.minerals.entries()) {
-        const mineralPage = { ...planetPage, kind: "mineral" as const, mineralId };
-        add("crystal-system", mineral.crystalSystem, mineralPage, mineral.vernacularName);
-        add("luster", mineral.luster, mineralPage, mineral.vernacularName);
-      }
-      for (const settlement of planet.cartography.settlements) {
-        const settlementPage = {
-          ...planetPage,
-          kind: "settlement" as const,
-          settlementId: settlement.id,
-        };
-        add("settlement-role", settlement.role, settlementPage, settlement.name);
-        add("urban-plan", settlement.urbanPlan, settlementPage, settlement.name);
-        for (const building of settlement.buildings) {
-          const buildingPage = {
-            ...settlementPage,
-            kind: "building" as const,
-            buildingId: building.id,
+
+      for (const planet of system.planets) {
+        const planetPage = planetId(baseId, system, planet);
+        add("planet-type", planet.type, planetPage, planet.name);
+        if (planet.isBelt) continue;
+
+        for (const gas of planet.atmosphere) {
+          add("atmosphere-gas", gas.gas, planetPage, `${gas.gas} in ${planet.name}`);
+        }
+        add("crust-regime", planet.geology.crustRegime, { ...planetPage, kind: "geology" }, `Geology of ${planet.name}`);
+        add("tectonic-state", planet.geology.tectonics, { ...planetPage, kind: "geology" }, `Geology of ${planet.name}`);
+        add("ecology-status", planet.ecology.status, planetPage, planet.name);
+
+        for (const biome of planet.cartography.biomes) {
+          add(
+            "biome-kind",
+            biome.kind,
+            { ...planetPage, kind: "biome", biomeId: biome.id },
+            biome.name,
+          );
+        }
+        for (const [rockId, rock] of planet.geology.rocks.entries()) {
+          add(
+            "rock-class",
+            rock.class,
+            { ...planetPage, kind: "rock", rockId },
+            rock.name,
+          );
+        }
+        for (const [mineralId, mineral] of planet.geology.minerals.entries()) {
+          const mineralPage = { ...planetPage, kind: "mineral" as const, mineralId };
+          add("crystal-system", mineral.crystalSystem, mineralPage, mineral.vernacularName);
+          add("luster", mineral.luster, mineralPage, mineral.vernacularName);
+        }
+        for (const settlement of planet.cartography.settlements) {
+          const settlementPage = {
+            ...planetPage,
+            kind: "settlement" as const,
+            settlementId: settlement.id,
           };
-          add("building-role", building.role, buildingPage, building.name);
-          add("building-shape", building.shape, buildingPage, building.name);
+          add("settlement-role", settlement.role, settlementPage, settlement.name);
+          add("urban-plan", settlement.urbanPlan, settlementPage, settlement.name);
+          for (const building of settlement.buildings) {
+            const buildingPage = {
+              ...settlementPage,
+              kind: "building" as const,
+              buildingId: building.id,
+            };
+            add("building-role", building.role, buildingPage, building.name);
+            add("building-shape", building.shape, buildingPage, building.name);
+          }
+        }
+        for (const [speciesId, species] of planet.ecology.producers.entries()) {
+          add(
+            "ecology-status",
+            planet.ecology.status,
+            { ...planetPage, kind: "species", speciesKind: "producer", speciesId },
+            species.name,
+          );
+        }
+        for (const [speciesId, species] of planet.ecology.prey.entries()) {
+          add(
+            "ecology-status",
+            planet.ecology.status,
+            { ...planetPage, kind: "species", speciesKind: "prey", speciesId },
+            species.name,
+          );
+        }
+        for (const [speciesId, species] of planet.ecology.predators.entries()) {
+          add(
+            "ecology-status",
+            planet.ecology.status,
+            { ...planetPage, kind: "species", speciesKind: "predator", speciesId },
+            species.name,
+          );
         }
       }
-      for (const [speciesId, species] of planet.ecology.producers.entries()) {
-        add(
-          "ecology-status",
-          planet.ecology.status,
-          { ...planetPage, kind: "species", speciesKind: "producer", speciesId },
-          species.name,
-        );
-      }
-      for (const [speciesId, species] of planet.ecology.prey.entries()) {
-        add(
-          "ecology-status",
-          planet.ecology.status,
-          { ...planetPage, kind: "species", speciesKind: "prey", speciesId },
-          species.name,
-        );
-      }
-      for (const [speciesId, species] of planet.ecology.predators.entries()) {
-        add(
-          "ecology-status",
-          planet.ecology.status,
-          { ...planetPage, kind: "species", speciesKind: "predator", speciesId },
-          species.name,
-        );
+
+      const matched = candidates.some((candidate) => {
+        const id = conceptForValue(candidate.kind, candidate.value);
+        return id.kind === target.kind && id.slug === target.slug;
+      });
+      if (matched) {
+        const matchCount = candidates.filter((candidate) => {
+          const id = conceptForValue(candidate.kind, candidate.value);
+          return id.kind === target.kind && id.slug === target.slug;
+        }).length;
+        if (matchCount >= limit) break;
       }
     }
   }
@@ -210,22 +241,27 @@ function collectOccurrences(
     add("plural-strategy", culture.language.pluralRule, languagePage, culture.language.name);
   }
 
-  for (const industry of deriveIndustries(galaxy)) {
-    add(
-      "industry-type",
-      industry.type,
-      { ...baseId, kind: "industry", slug: industry.slug },
-      industry.name,
-    );
+  if (target.kind === "industry-type") {
+    for (const industry of deriveIndustries(galaxy)) {
+      add(
+        "industry-type",
+        industry.type,
+        { ...baseId, kind: "industry", slug: industry.slug },
+        industry.name,
+      );
+    }
   }
 
   const seen = new Set<string>();
+  const seenTitles = new Set<string>();
   const matches: ArticleLink[] = [];
   for (const candidate of candidates) {
     const id = conceptForValue(candidate.kind, candidate.value);
     if (id.kind !== target.kind || id.slug !== target.slug) continue;
     if (seen.has(candidate.link.path)) continue;
+    if (seenTitles.has(candidate.link.title)) continue;
     seen.add(candidate.link.path);
+    seenTitles.add(candidate.link.title);
     matches.push(candidate.link);
     if (matches.length === limit) break;
   }

@@ -1,30 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { generateGalaxyDetail } from "../../galaxy/generateGalaxy";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { getUniverseSector } from "../../universe/sectors";
 import { deriveIndustries, deriveRegions } from "../derive";
 
 const galaxy = generateGalaxyDetail(getUniverseSector(0, 0, 42077).galaxies[0]);
 
 describe("derived entities", () => {
-  it("groups systems into regions with unique slugs", () => {
+  it("groups sampled systems into regions with unique slugs", () => {
     const regions = deriveRegions(galaxy);
     expect(regions.length).toBeGreaterThan(0);
     expect(new Set(regions.map((region) => region.slug)).size).toBe(regions.length);
-    expect(regions.every((region) => region.systemIds.length > 0)).toBe(true);
-    expect(regions.flatMap((region) => region.systemIds).length).toBe(galaxy.systems.length);
+
+    const catalog = getSystemCatalog(galaxy);
+    for (const region of regions) {
+      expect(region.systemIds).toEqual(region.sampleSystemIds);
+      for (const id of region.systemIds) expect(catalog.resolveSystem(id)).not.toBeNull();
+      expect(region.systemCount).toBeGreaterThanOrEqual(0);
+    }
+    expect(regions.flatMap((region) => region.systemIds).length)
+      .toBe(regions.reduce((total, region) => total + region.sampleSystemIds.length, 0));
   });
 
-  it("suffixes colliding region slugs", () => {
-    const fake = {
-      ...galaxy,
-      systems: [
-        { ...galaxy.systems[0], region: "Orion Spur" },
-        { ...galaxy.systems[1], region: "orion   spur" },
-        { ...galaxy.systems[2], region: "" },
-      ],
-    };
-    const regions = deriveRegions(fake);
-    expect(regions.map((region) => region.slug)).toEqual(["orion-spur", "orion-spur-2", "region-2"]);
+  it("seeds named morphology regions and sorts by estimated system count", () => {
+    const regions = deriveRegions(galaxy);
+    const names = regions.map((region) => region.name);
+    expect(names).toContain("Galactic Bulge");
+    expect(names.some((name) => name.startsWith("Spiral Arm "))).toBe(true);
+    for (let index = 1; index < regions.length; index++) {
+      expect(regions[index - 1].systemCount).toBeGreaterThanOrEqual(regions[index].systemCount);
+    }
   });
 
   it("derives stable industries with unique slugs", () => {

@@ -436,14 +436,6 @@ export interface StarCluster {
   sampleSystemIds?: number[];
 }
 
-export interface BackgroundStar {
-  x: number;
-  y: number;
-  size: number;
-  color: string;
-  alpha: number;
-}
-
 export interface GalaxyDetail {
   meta: GalaxyMeta;
   worldRadius: number;
@@ -451,8 +443,6 @@ export interface GalaxyDetail {
   cultures: Culture[];
   currencies: Currency[];
   reckonings: Reckoning[];
-  starField: BackgroundStar[];
-  systems: StarSystem[];
   clusters: StarCluster[];
   catalogTotal: number;
   centralBlackHole?: CompactObject;
