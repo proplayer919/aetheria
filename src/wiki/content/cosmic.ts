@@ -1,6 +1,7 @@
 import { hashSeed, pickMany } from "../../lib/prng";
 import { generateGalaxyDetail } from "../../galaxy/generateGalaxy";
 import { getSystemCatalog } from "../../galaxy/systemCatalog";
+import { stellarObjectLabel } from "../../physics/stars";
 import type { GalaxyMeta, Star, StarCluster, StarSystem, UniverseSector } from "../../types";
 import { categoriesForEntity } from "../category-links";
 import { formatTemperature } from "../../lib/temperature";
@@ -481,7 +482,7 @@ export function buildClusterArticle(entity: ResolvedEntity): Article {
   return article(
     entity,
     lead(entity, [
-      "{name} is a {type} containing {members} mapped star systems within its measured radius.",
+      "{name} is a {type} containing {members} mapped star systems within its estimated radius.",
       "The {type} designated {name} has {members} nearby system members in the generated catalogue.",
     ], facts, 1),
     [
@@ -544,7 +545,10 @@ export function buildSystemArticle(entity: ResolvedEntity): Article {
   const detail = entity.galaxy!;
   const id = galaxyId(entity.id);
   const stars = system.stars.map((star) =>
-    link({ ...id, kind: "star", systemId: system.id, starId: star.index }, `${star.spectral}-class star ${star.index + 1}`),
+    link(
+      { ...id, kind: "star", systemId: system.id, starId: star.index },
+      `${stellarObjectLabel(star.objectClass, star.spectral)} ${star.index + 1}`,
+    ),
   );
   const planets = system.planets.map((planet) =>
     link({ ...id, kind: "planet", systemId: system.id, planetId: planet.id }, planet.name),
@@ -569,7 +573,7 @@ export function buildSystemArticle(entity: ResolvedEntity): Article {
   const habitable = solidPlanets.filter((planet) => planet.hasBiosphere);
   const facts = {
     name: system.name,
-    stars: system.stars.length,
+    stellarObjects: system.stars.length,
     planets: system.planets.length,
     region: system.region,
     biospheres: habitable.length,
@@ -579,20 +583,26 @@ export function buildSystemArticle(entity: ResolvedEntity): Article {
   return article(
     entity,
     lead(entity, [
-      "{name} is a {stars}-star system in the {region} region, with {planets} orbiting bodies.",
-      "The {region} system {name} contains {planets} catalogued bodies and {stars} stars.",
+      "{name} is a system in the {region} region, with {stellarObjects} catalogued stellar objects and {planets} orbiting bodies.",
+      "The {region} system {name} contains {planets} catalogued bodies and {stellarObjects} stellar objects.",
     ], facts),
     [
       { label: "Region", value: system.region, link: regionLink ?? undefined },
-      { label: "Stars", value: String(system.stars.length) },
+      { label: "Stellar objects", value: String(system.stars.length) },
       { label: "Planets and belts", value: String(system.planets.length) },
-      { label: "Age", value: `${system.ageGyr.toFixed(2)} billion years` },
+      { label: "Luminosity used for habitable-zone estimate", value: `${system.habitableLum.toPrecision(3)} solar luminosities` },
+      {
+        label: "Age",
+        value: system.ageGyr < 0.1
+          ? `${(system.ageGyr * 1000).toFixed(3)} million years`
+          : `${system.ageGyr.toFixed(2)} billion years`,
+      },
       { label: "Metallicity", value: system.metallicity.toFixed(2) },
       { label: "Estimated population", value: `~${population.toLocaleString("en-US")} residents` },
     ],
     [
       section("Overview", [`${system.name} is part of ${detail.meta.name}.`], [link(id, detail.meta.name), regionLink], figureSpecsForEntity(entity)),
-      section("Stars", [`The system contains ${system.stars.length} stars.`], stars),
+      section("Stellar objects", [`The system contains ${system.stars.length} catalogued stars or stellar remnants.`], stars),
       section("Planets", [`${system.planets.length} planets and belts are recorded in the system.`], planets),
       section("Moons", [`${moons.length} natural satellites are catalogued across the system's planets.`], moons),
       section("Habitability", [
@@ -612,34 +622,56 @@ export function buildStarArticle(entity: ResolvedEntity): Article {
   const system = getSystemCatalog(entity.galaxy!).resolveSystem(entity.id.systemId)!;
   const id = galaxyId(entity.id);
   const systemLink = link({ ...id, kind: "system", systemId: system.id }, system.name);
-  const spectralLink = conceptLink("spectral-class", star.spectral);
+  const isMainSequence = star.objectClass === "main-sequence";
+  const label = stellarObjectLabel(star.objectClass, star.spectral);
+  const spectralLink = isMainSequence && star.spectral
+    ? conceptLink("spectral-class", star.spectral)
+    : null;
   const planets = system.planets.map((planet) =>
     link({ ...id, kind: "planet", systemId: system.id, planetId: planet.id }, planet.name),
   );
-  const facts = {
-    name: entity.title,
-    spectral: star.spectral,
-    temperature: formatTemperature(star.tempK),
-    mass: star.massSolar.toFixed(2),
-    system: system.name,
-  };
+  const leadText = isMainSequence
+    ? `${entity.title} is a ${star.spectral}-class star in the ${system.name} system, with an effective temperature of ${formatTemperature(star.tempK ?? 0)}.`
+    : `${entity.title} is a modeled ${label} in the ${system.name} system, descended from a ${star.initialMassSolar.toFixed(2)}-solar-mass progenitor.`;
+  const compactRows: InfoboxRow[] = isMainSequence
+    ? [
+        ...(star.spectral ? [conceptRow("Spectral class", "spectral-class", star.spectral)] : []),
+        ...(star.tempK !== undefined ? [{ label: "Effective temperature", value: formatTemperature(star.tempK) }] : []),
+        { label: "Mass", value: `${star.massSolar.toFixed(2)} solar masses` },
+        { label: "Luminosity", value: `${star.lumSolar.toPrecision(3)} solar luminosities` },
+        { label: "Radius", value: `${star.radiusSolar.toFixed(2)} solar radii` },
+      ]
+    : [
+        { label: "Object class", value: label },
+        { label: "Estimated mass", value: `${star.massSolar.toFixed(2)} solar masses` },
+        { label: "Progenitor mass", value: `${star.initialMassSolar.toFixed(2)} solar masses` },
+        ...(star.radiusKm !== undefined
+          ? [{ label: star.objectClass === "stellar-black-hole" ? "Schwarzschild radius" : "Radius", value: `${star.radiusKm.toPrecision(3)} km` }]
+          : []),
+        ...(star.tempK !== undefined ? [{ label: "Modeled surface temperature", value: formatTemperature(star.tempK) }] : []),
+        ...(star.lumSolar > 0
+          ? [{ label: "Modeled luminosity", value: `${star.lumSolar.toExponential(2)} solar luminosities` }]
+          : []),
+        ...(star.remnantAgeMyr !== undefined
+          ? [{ label: "Remnant age", value: `${star.remnantAgeMyr.toFixed(3)} million years` }]
+          : []),
+        ...(star.spinHz !== undefined ? [{ label: "Spin frequency", value: `${star.spinHz.toPrecision(3)} Hz` }] : []),
+        ...(star.magneticFieldG !== undefined
+          ? [{ label: "Magnetic field", value: `${star.magneticFieldG.toExponential(2)} G` }]
+          : []),
+      ];
 
   return article(
     entity,
-    lead(entity, [
-      "{name} is a {spectral}-class star in the {system} system, with an effective temperature of {temperature}.",
-      "The {system} system includes {name}, a {spectral}-class star of {mass} solar masses.",
-    ], facts),
+    [leadText],
+    compactRows,
     [
-      conceptRow("Spectral class", "spectral-class", star.spectral),
-      { label: "Effective temperature", value: formatTemperature(star.tempK) },
-      { label: "Mass", value: `${star.massSolar.toFixed(2)} solar masses` },
-      { label: "Luminosity", value: `${star.lumSolar.toFixed(2)} solar luminosities` },
-      { label: "Radius", value: `${star.radiusSolar.toFixed(2)} solar radii` },
-    ],
-    [
-      section("Overview", [`${entity.title} is one of ${system.stars.length} stars catalogued in ${system.name}.`], [spectralLink]),
-      section("System", [`The star is located in the ${system.region} region of ${entity.galaxy!.meta.name}.`], [systemLink]),
+      section("Overview", [
+        isMainSequence
+          ? `${entity.title} is a main-sequence stellar model catalogued in ${system.name}.`
+          : `${entity.title} is a procedural stellar-remnant model. The activity label is an approximation, not an observational classification.`,
+      ], [spectralLink]),
+      section("System", [`The stellar object is located in the ${system.region} region of ${entity.galaxy!.meta.name}.`], [systemLink]),
       section("Planets", [`${system.planets.length} planets and belts are recorded in the system.`], planets),
     ],
     [systemLink, spectralLink],

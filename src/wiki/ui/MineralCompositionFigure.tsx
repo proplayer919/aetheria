@@ -1,21 +1,25 @@
-import { useId, useMemo } from "react";
 import {
-  forceCenter,
-  forceCollide,
-  forceLink,
-  forceManyBody,
-  forceSimulation,
-  forceX,
-  forceY,
-  type SimulationLinkDatum,
-  type SimulationNodeDatum,
-} from "d3-force";
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
+import { scaleLinear } from "d3-scale";
 import type { Mineral } from "../../types";
-import { randFloat } from "../../lib/prng";
-import { createMineralAtomModel, type MineralAtom } from "../mineralComposition";
+import { parseMineralComposition } from "../mineralComposition";
 import type { FigureSpec } from "../content/types";
 import { parsePath } from "../ids";
 import { resolveEntity } from "../resolve";
+import {
+  clampFigureView,
+  MAX_FIGURE_SCALE,
+  zoomFigureView,
+  type FigureSize,
+  type FigureView,
+} from "./figureViewport";
 
 interface MineralCompositionFigureProps {
   spec: FigureSpec;
@@ -24,67 +28,17 @@ interface MineralCompositionFigureProps {
 
 const DIAGRAM_WIDTH = 720;
 const DIAGRAM_HEIGHT = 420;
-const ATOM_RADIUS = 16;
+const DIAGRAM_SIZE = { width: DIAGRAM_WIDTH, height: DIAGRAM_HEIGHT };
+const BAR_WIDTH = 360;
+const ROW_START = 112;
+const ROW_HEIGHT = 42;
 
-interface AtomNode extends SimulationNodeDatum {
-  element: string;
-  color: string;
-  index: number;
-}
-
-type AtomLink = SimulationLinkDatum<AtomNode>;
-
-interface AtomDiagram {
-  nodes: Array<{ element: string; color: string; x: number; y: number }>;
-  links: Array<[number, number]>;
-}
-
-function layoutAtoms(atoms: MineralAtom[]): AtomDiagram {
-  const nodes: AtomNode[] = atoms.map((atom, index) => ({
-    element: atom.element,
-    color: atom.color,
-    index,
-  }));
-  const links: Array<[number, number]> = [];
-  for (let index = 1; index < nodes.length; index++) links.push([index - 1, index]);
-
-  const simulationLinks: AtomLink[] = links.map(([source, target]) => ({ source, target }));
-  let randomIndex = 0;
-  forceSimulation(nodes)
-    .randomSource(() => randFloat(1, randomIndex++))
-    .force("links", forceLink<AtomNode, AtomLink>(simulationLinks)
-      .id((node) => node.index)
-      .distance(48)
-      .strength(0.38))
-    .force("charge", forceManyBody<AtomNode>().strength(-260))
-    .force("center", forceCenter(460, 254))
-    .force("collision", forceCollide<AtomNode>(ATOM_RADIUS * 2.4))
-    .force("x", forceX<AtomNode>(460).strength(0.045))
-    .force("y", forceY<AtomNode>(254).strength(0.045))
-    .stop()
-    .tick(180);
-
-  const minX = Math.min(...nodes.map((node) => node.x ?? 0));
-  const maxX = Math.max(...nodes.map((node) => node.x ?? 0));
-  const minY = Math.min(...nodes.map((node) => node.y ?? 0));
-  const maxY = Math.max(...nodes.map((node) => node.y ?? 0));
-  const scale = Math.min(
-    1,
-    420 / Math.max(1, maxX - minX + ATOM_RADIUS * 2),
-    310 / Math.max(1, maxY - minY + ATOM_RADIUS * 2),
-  );
-  const centerX = (minX + maxX) / 2;
-  const centerY = (minY + maxY) / 2;
-
-  return {
-    nodes: nodes.map((node) => ({
-      element: node.element,
-      color: node.color,
-      x: 460 + ((node.x ?? centerX) - centerX) * scale,
-      y: 254 + ((node.y ?? centerY) - centerY) * scale,
-    })),
-    links,
-  };
+interface PointerDrag {
+  pointerId: number;
+  x: number;
+  y: number;
+  viewX: number;
+  viewY: number;
 }
 
 function mineralForFigure(spec: FigureSpec): Mineral | null {
@@ -96,16 +50,16 @@ function mineralForFigure(spec: FigureSpec): Mineral | null {
 
 export function MineralCompositionFigure({ spec, className }: MineralCompositionFigureProps) {
   const titleId = useId();
+  const instructionsId = useId();
   const mineral = mineralForFigure(spec);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef<PointerDrag | null>(null);
+  const [viewport, setViewport] = useState<FigureSize>({ width: 0, height: 0 });
+  const [view, setView] = useState<FigureView>({ scale: 1, x: 0, y: 0 });
   const result = useMemo(() => {
     if (!mineral) return { model: null, issue: "This mineral's composition could not be loaded." };
     try {
-      const model = createMineralAtomModel(mineral.formula, mineral.crystalSystem);
-      return {
-        model,
-        diagram: layoutAtoms(model.atoms),
-        issue: null,
-      };
+      return { model: parseMineralComposition(mineral.formula), issue: null };
     } catch (error) {
       return {
         model: null,
@@ -114,98 +68,241 @@ export function MineralCompositionFigure({ spec, className }: MineralComposition
     }
   }, [mineral?.formula, mineral?.crystalSystem]);
 
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      setViewport({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    setView({ scale: 1, x: 0, y: 0 });
+  }, [spec.entityPath, spec.width, spec.height]);
+
+  useEffect(() => {
+    setView((current) => clampFigureView(current, DIAGRAM_SIZE, viewport));
+  }, [viewport]);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) return;
+    const handleWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      setView((current) => zoomFigureView(
+        current,
+        current.scale * Math.exp(-event.deltaY * 0.0015),
+        { x: event.clientX - rect.left, y: event.clientY - rect.top },
+        DIAGRAM_SIZE,
+        viewport,
+      ));
+    };
+    element.addEventListener("wheel", handleWheel, { passive: false });
+    return () => element.removeEventListener("wheel", handleWheel);
+  }, [viewport]);
+
+  function zoomBy(factor: number) {
+    setView((current) => zoomFigureView(
+      current,
+      current.scale * factor,
+      { x: viewport.width / 2, y: viewport.height / 2 },
+      DIAGRAM_SIZE,
+      viewport,
+    ));
+  }
+
+  function panBy(x: number, y: number) {
+    setView((current) => clampFigureView(
+      { ...current, x: current.x + x, y: current.y + y },
+      DIAGRAM_SIZE,
+      viewport,
+    ));
+  }
+
+  function startPan(event: PointerEvent<HTMLDivElement>) {
+    if (
+      view.scale <= 1 ||
+      event.button !== 0 ||
+      (event.target instanceof Element && event.target.closest(".figure-controls"))
+    ) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStart.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      viewX: view.x,
+      viewY: view.y,
+    };
+  }
+
+  function movePan(event: PointerEvent<HTMLDivElement>) {
+    const start = dragStart.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    setView((current) => clampFigureView({
+      ...current,
+      x: start.viewX + event.clientX - start.x,
+      y: start.viewY + event.clientY - start.y,
+    }, DIAGRAM_SIZE, viewport));
+  }
+
+  function endPan(event: PointerEvent<HTMLDivElement>) {
+    if (dragStart.current?.pointerId !== event.pointerId) return;
+    dragStart.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    switch (event.key) {
+      case "+":
+      case "=":
+        event.preventDefault();
+        zoomBy(1.25);
+        break;
+      case "-":
+        event.preventDefault();
+        zoomBy(0.8);
+        break;
+      case "ArrowLeft":
+        event.preventDefault();
+        panBy(-32, 0);
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        panBy(32, 0);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        panBy(0, -32);
+        break;
+      case "ArrowDown":
+        event.preventDefault();
+        panBy(0, 32);
+        break;
+      case "Home":
+        event.preventDefault();
+        setView({ scale: 1, x: 0, y: 0 });
+        break;
+    }
+  }
+
   if (!mineral) return null;
 
   const rows = result.model?.composition ?? [];
-  const atomCount = result.model?.atoms.length ?? 0;
+  const maxCount = Math.max(1, ...rows.map((item) => item.count));
+  const barScale = scaleLinear().domain([0, maxCount]).range([0, BAR_WIDTH]);
 
   return (
     <figure className={`${className} mineral-composition-figure`}>
-      {result.model && result.diagram ? (
-        <div className="mineral-composition-stage">
+      {result.model ? (
+        <div
+          ref={viewportRef}
+          className={`figure-viewport${view.scale > 1 ? " is-zoomed" : ""}`}
+          role="group"
+          aria-label={`Interactive figure: ${spec.alt}`}
+          aria-describedby={instructionsId}
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
+          onPointerDown={startPan}
+          onPointerMove={movePan}
+          onPointerUp={endPan}
+          onPointerCancel={endPan}
+        >
           <svg
             className="mineral-composition-diagram"
             viewBox={`0 0 ${DIAGRAM_WIDTH} ${DIAGRAM_HEIGHT}`}
             role="img"
             aria-labelledby={titleId}
+            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
           >
-            <title id={titleId}>
-              {mineral.speciesName} formula unit, {mineral.formula}, containing {atomCount} atoms
-            </title>
+            <title id={titleId}>{`${mineral.speciesName} formula composition: ${mineral.formula}. ${
+              result.model.atomCount === null
+                ? `Variable substitution groups: ${result.model.variableSites.map((site) => site.join(", ")).join("; ")}.`
+                : `${result.model.atomCount} atoms per formula unit.`
+            } Crystal coordinates and bonds are not represented.`}</title>
             <text className="mineral-composition-title" x="24" y="30">
               {mineral.speciesName}
             </text>
             <text className="mineral-composition-subtitle" x="24" y="58">
               {mineral.formula} · {mineral.crystalSystem}
             </text>
-            <text className="mineral-composition-key" x="24" y="88">
-              Formula-unit atom diagram
-            </text>
-            {rows.map((item, index) => (
-              <g key={item.element}>
-                <text
-                  className="mineral-composition-element"
-                  x="24"
-                  y={132 + index * 26}
-                  fill={item.color}
-                >
-                  {item.element}
-                </text>
-                <text className="mineral-composition-count" x="76" y={132 + index * 26}>
-                  × {item.count}
-                </text>
-              </g>
-            ))}
-            {result.diagram.links.map(([source, target]) => {
-              const from = result.diagram.nodes[source];
-              const to = result.diagram.nodes[target];
+            {rows.map((item, index) => {
+              const y = ROW_START + index * ROW_HEIGHT;
               return (
-                <line
-                  className="mineral-composition-connection"
-                  key={`${source}-${target}`}
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                />
+                <g className="mineral-composition-row" key={item.element}>
+                  <text className="mineral-composition-element" x="24" y={y + 22}>
+                    {item.element}
+                  </text>
+                  <rect
+                    className="mineral-composition-bar-track"
+                    x="112"
+                    y={y + 5}
+                    width={BAR_WIDTH}
+                    height="20"
+                    rx="4"
+                  />
+                  <rect
+                    className="mineral-composition-bar"
+                    x="112"
+                    y={y + 5}
+                    width={barScale(item.count)}
+                    height="20"
+                    rx="4"
+                  />
+                  <text className="mineral-composition-count" x="500" y={y + 22}>
+                    × {item.count}
+                  </text>
+                </g>
               );
             })}
-            {result.diagram.nodes.map((atom, index) => (
-              <g key={`${atom.element}-${index}`}>
-                <circle
-                  className="mineral-composition-atom"
-                  cx={atom.x}
-                  cy={atom.y}
-                  r={ATOM_RADIUS}
-                  fill="var(--surface-raised)"
-                  stroke={atom.color}
-                />
-                <text
-                  className="mineral-composition-atom-label"
-                  x={atom.x}
-                  y={atom.y + 5}
-                  fill={atom.color}
-                >
-                  {atom.element}
-                </text>
-              </g>
-            ))}
+            {result.model.variableSites.map((site, index) => {
+              const y = ROW_START + (rows.length + index) * ROW_HEIGHT;
+              return (
+                <g className="mineral-composition-variable-row" key={site.join("/")}>
+                  <text className="mineral-composition-element" x="24" y={y + 22}>
+                    Site
+                  </text>
+                  <text className="mineral-composition-variable" x="112" y={y + 22}>
+                    {site.join(" / ")}
+                  </text>
+                </g>
+              );
+            })}
           </svg>
-          {result.model.variableSites.map((site) => (
-            <p className="mineral-composition-note" key={site.join("/")}>
-              Variable site; the diagram uses {site[0]} as the endmember (also {site.slice(1).join(", ")} are possible).
-            </p>
-          ))}
-          <p className="mineral-composition-note">
-            Connections and spacing are illustrative; the catalogue does not contain refined mineral bond geometry.
-          </p>
+          <div className="figure-controls">
+            <button type="button" aria-label="Zoom out" disabled={view.scale <= 1} onClick={() => zoomBy(0.8)}>
+              −
+            </button>
+            <output aria-live="polite">{Math.round(view.scale * 100)}%</output>
+            <button
+              type="button"
+              aria-label="Zoom in"
+              disabled={view.scale >= MAX_FIGURE_SCALE}
+              onClick={() => zoomBy(1.25)}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="Reset figure view"
+              disabled={view.scale === 1 && view.x === 0 && view.y === 0}
+              onClick={() => setView({ scale: 1, x: 0, y: 0 })}
+            >
+              Reset
+            </button>
+          </div>
         </div>
       ) : (
         <p className="mineral-composition-error" role="status">{result.issue}</p>
       )}
-      <figcaption>
-        {spec.caption} Atom groups are schematic; spacing does not indicate bonds or refined crystal coordinates.
-      </figcaption>
+      <p id={instructionsId} className="visually-hidden">
+        Use the mouse wheel or zoom controls to zoom. When zoomed, drag the diagram or use arrow keys to pan.
+      </p>
     </figure>
   );
 }

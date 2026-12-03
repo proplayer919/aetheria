@@ -1,8 +1,8 @@
-import { hashSeed, randFloat, randRange } from "../lib/prng";
+import { hashSeed, randFloat } from "../lib/prng";
 import { galaxyDensityAt, galaxyRegionAt } from "../physics/galaxy";
 import { meanMultiplicity, multiplicityProbabilities, sampleStarAppearance } from "../physics/stars";
 import type { Culture, GalaxyDetail, GalaxyMeta, Race, StarSystem } from "../types";
-import { generateStarSystem } from "./generateStarSystem";
+import { generateStarSystem, sampleSystemAgeGyr } from "./generateStarSystem";
 
 const MAX_CATALOG_DEPTH = 24;
 const LEAF_THRESHOLD = 64;
@@ -318,7 +318,7 @@ export function createSystemCatalog(input: {
     const { x, y, seed } = slotCoordsAndSeed(leaf, systemId);
     const region = regionAt(x, y);
     const met = systemMetallicity(region);
-    const systemAgeGyr = +(region === "Galactic Bulge" ? randRange(seed, 11, 8.5, 12.6) : randRange(seed, 11, 1.4, 9.2)).toFixed(2);
+    const systemAgeGyr = sampleSystemAgeGyr(seed, region);
     const multProbs = multiplicityProbabilities(
       meanMultiplicity({
         morphology: region === "Spheroid Halo" ? "Elliptical" : "Spiral",
@@ -330,7 +330,7 @@ export function createSystemCatalog(input: {
     const starCount = multRoll < multProbs.single ? 1 : multRoll < multProbs.single + multProbs.binary ? 2 : 3;
     const primary = sampleStarAppearance(hashSeed(seed, 20), met, systemAgeGyr);
     const isCradleCandidate = races.some((r) => r.homeSystemId === systemId);
-    const isCompactCandidate = primary.massSolar >= 8 || primary.luminosityClass === "D";
+    const isCompactCandidate = primary.objectClass !== "main-sequence" || primary.massSolar >= 8;
 
     const result = {
       systemId,

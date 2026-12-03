@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { estimateGalaxyPopulation } from "../../planet/population";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
+import { stellarObjectLabel } from "../../physics/stars";
+import type { StellarObjectClass } from "../../types";
 import { deriveRegions } from "../derive";
 import { parsePath } from "../ids";
 import { resolveEntity } from "../resolve";
@@ -112,6 +115,8 @@ describe("cosmic articles", () => {
     expect(article.lead).toHaveLength(1);
     expect(article.lead[0]).toContain(article.title);
     expect(article.lead[0]).toContain(memberCount);
+    expect([...article.lead, ...article.sections.flatMap((section) => section.paragraphs)].join(" "))
+      .not.toContain("measured radius");
   });
 
   it("builds a region article from a real region slug", () => {
@@ -137,13 +142,41 @@ describe("cosmic articles", () => {
       .toMatch(/^concept\/spectral-class\//);
   });
 
+  it("uses compact-object labels and properties instead of spectral classes", () => {
+    const galaxy = entity("42077/g/0/0/0").galaxy!;
+    const catalog = getSystemCatalog(galaxy);
+    let found: { systemId: number; starId: number; objectClass: StellarObjectClass; spectral?: string } | undefined;
+    for (let systemId = 0; systemId < 512 && !found; systemId++) {
+      const system = catalog.resolveSystem(systemId);
+      const remnant = system?.stars.find((star) => star.objectClass !== "main-sequence");
+      if (remnant) {
+        found = {
+          systemId,
+          starId: remnant.index,
+          objectClass: remnant.objectClass,
+          spectral: remnant.spectral,
+        };
+      }
+    }
+
+    expect(found).toBeDefined();
+    const starArticle = buildStarArticle(entity(
+      `42077/g/0/0/0/sys/${found!.systemId}/star/${found!.starId}`,
+    ));
+    expect(starArticle.infobox.find((row) => row.label === "Object class")?.value)
+      .toBe(stellarObjectLabel(found!.objectClass, found!.spectral));
+    expect(starArticle.infobox.some((row) => row.label === "Progenitor mass")).toBe(true);
+    expect(starArticle.infobox.some((row) => row.label === "Spectral class")).toBe(false);
+    expect(starArticle.lead[0]).not.toContain("-class star");
+  });
+
   it("uses canonical paths for generated galaxy and system links", () => {
     const galaxyArticle = buildGalaxyArticle(entity("42077/g/0/0/0"));
     expect(galaxyArticle.sections.find((section) => section.heading === "Clusters")?.links[0].path)
       .toBe("42077/g/0/0/0/cluster/0");
 
     const systemArticle = buildSystemArticle(entity("42077/g/0/0/0/sys/12"));
-    expect(systemArticle.sections.find((section) => section.heading === "Stars")?.links[0].path)
+    expect(systemArticle.sections.find((section) => section.heading === "Stellar objects")?.links[0].path)
       .toBe("42077/g/0/0/0/sys/12/star/0");
   });
 

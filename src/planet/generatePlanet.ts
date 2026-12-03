@@ -193,8 +193,10 @@ export function generatePlanet(
               ? 0.12
               : 0.3;
   const eqTempK = Math.round(equilibriumTemperatureK(starLum, orbitAu, bondAlbedo));
+  const formationDelayGyr = randRange(pSeed, 11, 0, Math.min(0.01, systemAgeGyr));
+  const planetAgeGyr = +Math.max(0, systemAgeGyr - formationDelayGyr).toFixed(6);
+  if (planetAgeGyr < 0.4 && !isCradleHomeworld) hasBiosphere = false;
   const surfaceTempK = hasBiosphere ? Math.max(255, Math.min(325, eqTempK + 22)) : eqTempK + (type.includes("Giant") ? 35 : 8);
-  const planetAgeGyr = +Math.max(0.4, systemAgeGyr - randRange(pSeed, 11, 0.05, 0.22)).toFixed(2);
 
   let makeup: Array<{ label: string; pct: number; color: string }> = [];
   if (type === "Gas Giant") {
@@ -292,7 +294,7 @@ export function generatePlanet(
     : 0.0;
 
   const ecology = generatePlanetEcology(pSeed, hasBiosphere, primaryStar, gravityG, geology.minerals, lang, degradation);
-  const inhabited = shouldBeInhabited(
+  const inhabited = (planetAgeGyr >= 0.4 || isCradleHomeworld) && shouldBeInhabited(
     pSeed,
     type,
     isCradleHomeworld,

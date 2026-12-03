@@ -1,5 +1,6 @@
 import { clearGalaxyCache, generateGalaxyDetail } from "../galaxy/generateGalaxy";
 import { clearSystemCatalogCache, getSystemCatalog } from "../galaxy/systemCatalog";
+import { stellarObjectLabel } from "../physics/stars";
 import { clearRenderCaches } from "../render/textures";
 import {
   clearSectorCache,
@@ -343,7 +344,7 @@ export function resolveEntity(id: WikiEntityId): ResolvedEntity | null {
       const system = systemFor(galaxy.detail, id.systemId);
       const star = system?.stars.find((candidate) => candidate.index === id.starId);
       if (!system || !star) return null;
-      return resolved(id, `${star.spectral}-class star ${star.index + 1}`, star, galaxy.detail, systemEntityId(id));
+      return resolved(id, `${stellarObjectLabel(star.objectClass, star.spectral)} ${star.index + 1}`, star, galaxy.detail, systemEntityId(id));
     }
 
     case "planet": {

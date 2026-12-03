@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getSystemCatalog } from "../../galaxy/systemCatalog";
-import { createMineralAtomModel } from "../mineralComposition";
+import { parseMineralComposition } from "../mineralComposition";
 import { parsePath } from "../ids";
 import { resolveEntity } from "../resolve";
 import {
@@ -37,20 +37,22 @@ describe("figure specs", () => {
     expect(specs.map((spec) => spec.kind)).toEqual(["planet-map", "planet-globe"]);
   });
 
-  it("renders a 2D chemistry diagram with one labeled node per formula atom", () => {
+  it("renders formula composition without inventing structural coordinates or bonds", () => {
     const mineral = entity("42077/g/0/0/0/sys/0/pl/0/geo/min/0");
     const [spec] = figureSpecsForEntity(mineral);
     if (!spec || !("formula" in mineral.payload)) throw new Error("expected a mineral figure");
-    const model = createMineralAtomModel(
-      mineral.payload.formula,
-      mineral.payload.crystalSystem,
-    );
+    const model = parseMineralComposition(mineral.payload.formula);
     const html = renderToStaticMarkup(createElement(Figure, { spec }));
 
     expect(html).toContain("<svg");
-    expect(html).not.toContain("Three-dimensional");
-    expect(html.match(/class="mineral-composition-atom"/g)).toHaveLength(model.atoms.length);
-    expect(html).toContain("Connections and spacing are illustrative");
+    expect(html.match(/class="mineral-composition-row"/g)).toHaveLength(model.composition.length);
+    expect(html).toContain("Crystal coordinates and bonds are not represented.");
+    expect(html).not.toContain("mineral-composition-connection");
+    expect(html).not.toContain("mineral-composition-atom");
+    expect(html).toContain('class="figure-viewport"');
+    expect(html).toContain('aria-label="Zoom in"');
+    expect(html).toContain('aria-label="Zoom out"');
+    expect(html).toContain("When zoomed, drag the diagram or use arrow keys to pan.");
   });
 
   it("rotates globe surface points in three dimensions", () => {

@@ -1,6 +1,7 @@
 import type { ExplorerState } from "../../types";
 import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { formatTemperature } from "../../lib/temperature";
+import { stellarObjectLabel } from "../../physics/stars";
 import { estimatePlanetPopulation } from "../../planet/population";
 
 export function renderSystemScale(ctx: CanvasRenderingContext2D, w: number, h: number, state: ExplorerState): void {
@@ -40,17 +41,55 @@ export function renderSystemScale(ctx: CanvasRenderingContext2D, w: number, h: n
     const ang = st.phase + state.simTime * st.orbitSpeed;
     const sx = Math.cos(ang) * st.orbitRadiusPx;
     const sy = Math.sin(ang) * st.orbitRadiusPx;
-    const sRad = Math.min(22, Math.max(8, 9 + Math.log2(st.massSolar + 1) * 5));
+    const sRad = st.objectClass === "main-sequence"
+      ? Math.min(22, Math.max(8, 9 + Math.log2(st.massSolar + 1) * 5))
+      : st.objectClass === "stellar-black-hole" ? 8 : 5;
 
-    ctx.fillStyle = st.color;
-    ctx.beginPath();
-    ctx.arc(sx, sy, sRad, 0, Math.PI * 2);
-    ctx.fill();
+    if (st.objectClass === "main-sequence") {
+      ctx.fillStyle = st.color;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sRad, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(sx, sy, Math.max(1.2, sRad * 0.2), 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.2, sRad * 0.2), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (st.objectClass === "stellar-black-hole") {
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sRad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#020617";
+      ctx.beginPath();
+      ctx.arc(sx, sy, sRad - 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const activeColor = st.objectClass === "magnetar" ? "#fb7185" : "#7dd3fc";
+      ctx.save();
+      ctx.shadowColor = activeColor;
+      ctx.shadowBlur = st.objectClass === "magnetar" ? 18 : 10;
+      ctx.fillStyle = st.objectClass === "white-dwarf" ? "#f8fafc" : activeColor;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sRad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (st.objectClass === "pulsar") {
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.7)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx - 16, sy);
+        ctx.lineTo(sx + 16, sy);
+        ctx.stroke();
+      }
+    }
+
+    const details = [`${st.massSolar.toFixed(2)} solar masses`];
+    if (st.tempK !== undefined) details.push(formatTemperature(st.tempK));
+    if (st.remnantAgeMyr !== undefined) details.push(`${st.remnantAgeMyr.toFixed(3)} Myr remnant age`);
+    if (st.magneticFieldG !== undefined) details.push(`B ${st.magneticFieldG.toExponential(1)} G`);
 
     state.hoverTargets.push({
       type: "star",
@@ -58,8 +97,8 @@ export function renderSystemScale(ctx: CanvasRenderingContext2D, w: number, h: n
       x: w / 2 + state.camera.x + sx * state.camera.zoom,
       y: h / 2 + state.camera.y + sy * state.camera.zoom,
       radius: Math.max(12, (sRad + 6) * state.camera.zoom),
-      title: `${st.spectral}-class star ${st.index + 1}`,
-      sub: `${st.massSolar.toFixed(2)} solar masses • ${formatTemperature(st.tempK)}`,
+      title: `${stellarObjectLabel(st.objectClass, st.spectral)} ${st.index + 1}`,
+      sub: details.join(" • "),
     });
   });
 

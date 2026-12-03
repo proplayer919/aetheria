@@ -12,16 +12,21 @@ export function equilibriumTemperatureK(lumSolar: number, orbitAu: number, bondA
 }
 
 /**
- * Empirical mass-radius power laws (Chen & Kipping 2017):
- * R/R_earth = M^0.28 for rocky/super-Earth, M^0.55 for volatile-rich/giants.
+ * Deterministic mass-radius approximation based on Chen & Kipping (2017),
+ * ApJ 834, 17, doi:10.3847/1538-4357/834/1/17.
+ * Rocky worlds use the Terran slope; volatile-rich worlds use the Neptunian
+ * and Jovian segments, whose radius stops increasing with mass in the Jovian
+ * regime. The empirical relation has substantial intrinsic scatter.
  */
 export function massRadiusEarth(massEarth: number, planetClass: string): number {
   const m = Math.max(1e-4, massEarth);
   const lower = planetClass.toLowerCase();
   if (lower.includes("giant") || lower.includes("neptune") || lower.includes("jovian")) {
-    return Math.pow(m, 0.55);
+    const neptunianJovianTransitionEarth = 0.414 * 317.83;
+    if (m <= neptunianJovianTransitionEarth) return 0.808 * Math.pow(m, 0.589);
+    return 17.7 * Math.pow(m, -0.044);
   }
-  return Math.pow(m, 0.28);
+  return Math.pow(m, 0.279);
 }
 
 /**

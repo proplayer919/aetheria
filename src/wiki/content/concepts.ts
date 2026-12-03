@@ -110,6 +110,7 @@ function collectOccurrences(
       if (!system) continue;
       const systemPage = systemId(baseId, system.id);
       for (const star of system.stars) {
+        if (star.objectClass !== "main-sequence" || !star.spectral) continue;
         add(
           "spectral-class",
           star.spectral,
@@ -126,8 +127,10 @@ function collectOccurrences(
         for (const gas of planet.atmosphere) {
           add("atmosphere-gas", gas.gas, planetPage, `${gas.gas} in ${planet.name}`);
         }
-        add("crust-regime", planet.geology.crustRegime, { ...planetPage, kind: "geology" }, `Geology of ${planet.name}`);
-        add("tectonic-state", planet.geology.tectonics, { ...planetPage, kind: "geology" }, `Geology of ${planet.name}`);
+        if (!planet.type.includes("Giant")) {
+          add("crust-regime", planet.geology.crustRegime, { ...planetPage, kind: "geology" }, `Geology of ${planet.name}`);
+          add("tectonic-state", planet.geology.tectonics, { ...planetPage, kind: "geology" }, `Geology of ${planet.name}`);
+        }
         add("ecology-status", planet.ecology.status, planetPage, planet.name);
 
         for (const biome of planet.cartography.biomes) {

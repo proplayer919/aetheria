@@ -1,23 +1,11 @@
 export interface MineralElementCount {
   element: string;
   count: number;
-  color: string;
-  radius: number;
 }
 
-export interface MineralAtom {
-  element: string;
-  x: number;
-  y: number;
-  z: number;
-  color: string;
-  radius: number;
-}
-
-export interface MineralAtomModel {
+export interface MineralComposition {
   composition: MineralElementCount[];
-  atoms: MineralAtom[];
-  cellVectors: [[number, number, number], [number, number, number], [number, number, number]];
+  atomCount: number | null;
   variableSites: string[][];
 }
 
@@ -32,43 +20,6 @@ const SUBSCRIPT_DIGITS: Record<string, string> = {
   "₇": "7",
   "₈": "8",
   "₉": "9",
-};
-
-const ELEMENT_COLORS: Record<string, string> = {
-  H: "#f4f4f4",
-  Li: "#cc80ff",
-  Be: "#c2ff00",
-  C: "#909090",
-  O: "#ff3b30",
-  F: "#90e050",
-  Na: "#ab5cf2",
-  Al: "#bfa6a6",
-  Si: "#f0c8a0",
-  P: "#ff8000",
-  S: "#ffff30",
-  Cl: "#1ff01f",
-  Ca: "#3dff00",
-  Ti: "#bfc2c7",
-  Mn: "#9c7ac7",
-  Fe: "#e06633",
-  Cu: "#c88033",
-  Zn: "#7d80b0",
-  As: "#bd80e3",
-  Zr: "#94e0e0",
-  Mo: "#54b5b5",
-  Pb: "#575961",
-};
-
-const ELEMENT_RADII: Record<string, number> = {
-  H: 0.18,
-  C: 0.28,
-  O: 0.26,
-  F: 0.24,
-  Cl: 0.34,
-  Si: 0.32,
-  Fe: 0.34,
-  Ca: 0.4,
-  Pb: 0.42,
 };
 
 function addCounts(target: Map<string, number>, source: Map<string, number>, multiplier: number): void {
@@ -132,7 +83,7 @@ function formulaCounts(formula: string): { counts: Map<string, number>; variable
     const alternatives = content.split(",").map((item) => item.trim()).filter(Boolean);
     if (alternatives.length < 2) return group;
     variableSites.push(alternatives);
-    return `(${alternatives[0]})`;
+    return "()";
   });
 
   const counts = new Map<string, number>();
@@ -148,63 +99,18 @@ function formulaCounts(formula: string): { counts: Map<string, number>; variable
   return { counts, variableSites };
 }
 
-function radicalInverse(index: number, base: number): number {
-  let value = 0;
-  let fraction = 1 / base;
-  let remaining = index;
-  while (remaining > 0) {
-    value += (remaining % base) * fraction;
-    remaining = Math.floor(remaining / base);
-    fraction /= base;
-  }
-  return 0.12 + value * 0.76;
-}
-
-function latticeVectors(crystalSystem: string): MineralAtomModel["cellVectors"] {
-  const a: [number, number, number] = [2.4, 0, 0];
-  if (crystalSystem === "Tetragonal") return [a, [0, 2.4, 0], [0, 0, 3.2]];
-  if (crystalSystem === "Orthorhombic") return [a, [0, 2.8, 0], [0, 0, 3.2]];
-  if (crystalSystem === "Hexagonal") return [a, [1.2, 2.078, 0], [0, 0, 3.2]];
-  if (crystalSystem === "Monoclinic") {
-    const beta = (105 * Math.PI) / 180;
-    return [a, [0, 2.8, 0], [3.2 * Math.cos(beta), 0, 3.2 * Math.sin(beta)]];
-  }
-  if (crystalSystem === "Trigonal") {
-    return [a, [0.8, 2.2, 0], [0.8, 0.8, 2.4]];
-  }
-  return [a, [0, 2.4, 0], [0, 0, 2.4]];
-}
-
-export function createMineralAtomModel(formula: string, crystalSystem: string): MineralAtomModel {
+export function parseMineralComposition(formula: string): MineralComposition {
   const { counts, variableSites } = formulaCounts(formula);
   const composition = [...counts].map(([element, count]) => ({
     element,
     count,
-    color: ELEMENT_COLORS[element] ?? "#a8a8a8",
-    radius: ELEMENT_RADII[element] ?? 0.3,
   }));
 
-  const cellVectors = latticeVectors(crystalSystem);
-  const atoms: MineralAtom[] = [];
-  let index = 1;
-
-  for (const item of composition) {
-    for (let count = 0; count < item.count; count++) {
-      const u = radicalInverse(index, 2);
-      const v = radicalInverse(index, 3);
-      const w = radicalInverse(index, 5);
-      const [a, b, c] = cellVectors;
-      atoms.push({
-        element: item.element,
-        x: (u - 0.5) * a[0] + (v - 0.5) * b[0] + (w - 0.5) * c[0],
-        y: (u - 0.5) * a[1] + (v - 0.5) * b[1] + (w - 0.5) * c[1],
-        z: (u - 0.5) * a[2] + (v - 0.5) * b[2] + (w - 0.5) * c[2],
-        color: item.color,
-        radius: item.radius,
-      });
-      index++;
-    }
-  }
-
-  return { composition, atoms, cellVectors, variableSites };
+  return {
+    composition,
+    atomCount: variableSites.length === 0
+      ? composition.reduce((total, item) => total + item.count, 0)
+      : null,
+    variableSites,
+  };
 }

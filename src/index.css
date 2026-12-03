@@ -1101,18 +1101,15 @@ input:focus-visible {
   touch-action: none;
 }
 
-.mineral-composition-stage {
-  overflow: hidden;
-  padding: 12px;
-  border-radius: 4px;
-  background: var(--surface-soft);
-}
-
 .mineral-composition-diagram {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: contain;
   font-family: inherit;
+  pointer-events: none;
+  transform-origin: center;
+  user-select: none;
 }
 
 .mineral-composition-title {
@@ -1126,7 +1123,6 @@ input:focus-visible {
   font-size: 14px;
 }
 
-.mineral-composition-key,
 .mineral-composition-count {
   fill: var(--text-secondary);
   font-size: 12px;
@@ -1134,27 +1130,24 @@ input:focus-visible {
 }
 
 .mineral-composition-element {
+  fill: var(--text-primary);
   font-size: 16px;
   font-weight: 700;
 }
 
-.mineral-composition-connection {
-  stroke: var(--line);
-  stroke-width: 2;
+.mineral-composition-bar-track {
+  fill: var(--surface-raised);
 }
 
-.mineral-composition-atom {
-  stroke-width: 2;
+.mineral-composition-bar {
+  fill: var(--text-secondary);
 }
 
-.mineral-composition-atom-label {
-  font-size: 10px;
-  font-weight: 700;
-  pointer-events: none;
-  text-anchor: middle;
+.mineral-composition-variable {
+  fill: var(--text-secondary);
+  font-size: 14px;
 }
 
-.mineral-composition-note,
 .mineral-composition-error {
   margin: 8px 0 0;
   color: var(--text-secondary);
@@ -1166,14 +1159,6 @@ input:focus-visible {
   padding: 16px;
   border-radius: 4px;
   background: var(--surface-soft);
-}
-
-.mineral-composition-stage .mineral-composition-note:first-of-type {
-  margin-top: 12px;
-}
-
-.mineral-composition-figure figcaption {
-  margin-top: 8px;
 }
 
 .figure-placeholder {

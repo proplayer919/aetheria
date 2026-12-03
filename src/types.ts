@@ -164,6 +164,14 @@ export type CompactClass =
   | "intermediate-black-hole"
   | "supermassive-black-hole";
 
+export type StellarObjectClass =
+  | "main-sequence"
+  | "white-dwarf"
+  | "neutron-star"
+  | "pulsar"
+  | "magnetar"
+  | "stellar-black-hole";
+
 export interface CompactObject {
   id: number;
   objectClass: CompactClass;
@@ -219,8 +227,8 @@ export interface SpeciesPin {
 
 export interface Star {
   index: number;
-  spectral: string;
-  tempK: number;
+  spectral?: string;
+  tempK?: number;
   color: string;
   massSolar: number;
   lumSolar: number;
@@ -228,12 +236,16 @@ export interface Star {
   orbitRadiusPx: number;
   orbitSpeed: number;
   phase: number;
-  objectClass?: string;
-  initialMassSolar?: number;
-  metallicity?: number;
-  luminosityClass?: string;
-  surfaceGravity?: number;
-  evolutionStage?: string;
+  objectClass: StellarObjectClass;
+  initialMassSolar: number;
+  metallicity: number;
+  luminosityClass: string;
+  surfaceGravity: number;
+  evolutionStage: string;
+  remnantAgeMyr?: number;
+  radiusKm?: number;
+  spinHz?: number;
+  magneticFieldG?: number;
 }
 
 export interface Moon {
@@ -421,6 +433,7 @@ export interface StarSystem {
   stars: Star[];
   totalMass: number;
   totalLum: number;
+  habitableLum: number;
   frostLineAu: number;
   habZoneAu: [number, number];
   planets: Planet[];

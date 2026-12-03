@@ -71,11 +71,11 @@ describe("concepts", () => {
       ...["Metallic", "Sub-Metallic", "Vitreous", "Adamantine", "Pearly"].map((value): [ConceptKind, string] => ["luster", value]),
       ["cluster-type", "Globular Cluster"], ["cluster-type", "Open H-II Nebula Cluster"],
       ...[
-        "Supercritical Metallic Hydrogen Core", "Silicate-Basaltic Crust", "Carbonaceous-Carbide Lithosphere",
+        "Silicate-Basaltic Crust", "Carbonaceous-Carbide Lithosphere",
         "Ferro-Sulfurous Mantle", "Cryo-Silicate Shell",
       ].map((value): [ConceptKind, string] => ["crust-regime", value]),
       ...[
-        "Deep Convective Dynamo", "Active Subduction & Plate Tectonics", "Stagnant-Lid Plume Volcanism",
+        "Active Subduction & Plate Tectonics", "Stagnant-Lid Plume Volcanism",
         "Tidally Flexed Faulting", "Geologically Quiescent",
       ].map((value): [ConceptKind, string] => ["tectonic-state", value]),
       ...["Abiotic", "Pristine Equilibrium", "Trophic Cascade (Herbivore Release)", "Ecosystem Collapse"].map((value): [ConceptKind, string] => ["ecology-status", value]),
@@ -148,12 +148,18 @@ describe("concepts", () => {
     for (const systemId of catalog.sample(128)) {
       const system = catalog.resolveSystem(systemId);
       if (!system) continue;
-      for (const star of system.stars) values.push(["spectral-class", star.spectral]);
+      for (const star of system.stars) {
+        if (star.objectClass === "main-sequence" && star.spectral) {
+          values.push(["spectral-class", star.spectral]);
+        }
+      }
       for (const planet of system.planets) {
         if (planet.isBelt) continue;
         values.push(["planet-type", planet.type]);
-        values.push(["crust-regime", planet.geology.crustRegime]);
-        values.push(["tectonic-state", planet.geology.tectonics]);
+        if (!planet.type.includes("Giant")) {
+          values.push(["crust-regime", planet.geology.crustRegime]);
+          values.push(["tectonic-state", planet.geology.tectonics]);
+        }
         values.push(["ecology-status", planet.ecology.status]);
         for (const gas of planet.atmosphere) values.push(["atmosphere-gas", gas.gas]);
         for (const biome of planet.cartography.biomes) values.push(["biome-kind", biome.kind]);

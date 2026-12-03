@@ -1,5 +1,5 @@
-import { randFloat } from "../lib/prng";
-import type { CompactClass } from "../types";
+import { randFloat, randRange } from "../lib/prng";
+import type { CompactClass, Star, StellarObjectClass } from "../types";
 import { G, SIGMA_SB, SOLAR_LUM_W, SOLAR_MASS_KG, SOLAR_RADIUS_M, SUN_TEFF_K } from "./constants";
 
 /**
@@ -113,10 +113,19 @@ export function luminosityClass(massSolar: number, radiusSolar: number): string 
 }
 
 /**
- * Main-sequence nuclear lifetime: tau_MS ~ 10 Gyr * (M/M_sun) / (L/L_sun).
+ * Main-sequence lifetime approximation. The mass/luminosity shortcut is
+ * retained below 8 M_sun; above that, a rough piecewise fit avoids the
+ * sub-Myr lifetimes produced by extrapolating that relation to massive stars.
+ * Massive-star lifetimes are model-dependent (e.g. Heger et al. 2003,
+ * https://doi.org/10.1086/375341); this is not a stellar-evolution track.
  */
 export function mainSequenceLifetimeGyr(massSolar: number): number {
   const m = Math.max(0.08, massSolar);
+  if (m >= 8) {
+    const lifetimeAtEight = 10 * (8 / massLuminosity(8));
+    if (m < 20) return lifetimeAtEight * Math.pow(m / 8, -1.5);
+    return lifetimeAtEight * Math.pow(20 / 8, -1.5) * Math.pow(m / 20, -0.7);
+  }
   const l = massLuminosity(m);
   return 10 * (m / l);
 }
@@ -129,6 +138,75 @@ export function remnantFor(massSolar: number, metallicity: number): CompactClass
   const bhThreshold = metallicity < 0.3 ? 18 : 22;
   if (massSolar < bhThreshold) return "neutron-star";
   return "stellar-black-hole";
+}
+
+/**
+ * Approximate cold white-dwarf radius from Nauenberg's zero-temperature
+ * mass-radius relation (ApJ 175, 417, 1972,
+ * https://doi.org/10.1086/151568).
+ */
+export function whiteDwarfRadiusSolar(massSolar: number): number {
+  const mass = Math.max(0.2, Math.min(1.38, massSolar));
+  const chandrasekharMass = 1.44;
+  return 0.0112 * Math.sqrt(
+    Math.pow(chandrasekharMass / mass, 2 / 3) -
+    Math.pow(mass / chandrasekharMass, 2 / 3),
+  );
+}
+
+/**
+ * Catalog activity labels are model thresholds, not a radio-detection or
+ * neutron-star death-line calculation. Magnetar fields of roughly 10^13–10^15 G
+ * and ordinary pulsar fields around 10^11–10^13 G are observed, but field alone
+ * does not diagnose magnetar activity (Mereghetti et al. 2015,
+ * https://arxiv.org/abs/1503.06313). The age cutoffs below are procedural.
+ */
+export function classifyNeutronStar(remnantAgeMyr: number, magneticFieldG: number): "neutron-star" | "pulsar" | "magnetar" {
+  if (remnantAgeMyr <= 0.1 && magneticFieldG >= 1e14) return "magnetar";
+  if (remnantAgeMyr <= 100 && magneticFieldG >= 1e11) return "pulsar";
+  return "neutron-star";
+}
+
+export function stellarObjectLabel(objectClass: StellarObjectClass, spectral?: string): string {
+  switch (objectClass) {
+    case "main-sequence": return spectral ? `${spectral}-class star` : "main-sequence star";
+    case "white-dwarf": return "white dwarf";
+    case "neutron-star": return "neutron star";
+    case "pulsar": return "pulsar";
+    case "magnetar": return "magnetar";
+    case "stellar-black-hole": return "stellar black hole";
+  }
+}
+
+/** Excludes short-lived and compact remnants from the stable-light HZ model. */
+export function habitableLuminosity(stars: readonly Pick<Star, "objectClass" | "evolutionStage" | "lumSolar">[]): number {
+  return stars.reduce(
+    (total, star) => total + (
+      star.objectClass === "main-sequence" && star.evolutionStage === "main-sequence"
+        ? star.lumSolar
+        : 0
+    ),
+    0,
+  );
+}
+
+export interface StarSample {
+  objectClass: StellarObjectClass;
+  massSolar: number;
+  radiusSolar: number;
+  lumSolar: number;
+  tempK?: number;
+  spectral?: string;
+  color: string;
+  luminosityClass: string;
+  surfaceGravity: number;
+  initialMassSolar: number;
+  metallicity: number;
+  evolutionStage: string;
+  remnantAgeMyr?: number;
+  radiusKm?: number;
+  spinHz?: number;
+  magneticFieldG?: number;
 }
 
 /**
@@ -161,21 +239,118 @@ export function sampleStar(
   metallicity: number,
   ageGyr: number,
   forcedMassSolar?: number,
-): {
-  massSolar: number;
-  radiusSolar: number;
-  lumSolar: number;
-  tempK: number;
-  spectral: string;
-  color: string;
-  luminosityClass: string;
-  surfaceGravity: number;
-} {
-  const appearance = starAppearanceProperties(seed, metallicity, ageGyr, forcedMassSolar);
+): StarSample {
+  const initialMassSolar = forcedMassSolar ?? sampleInitialMass(seed);
+  const msLife = mainSequenceLifetimeGyr(initialMassSolar);
+  if (ageGyr > msLife) {
+    const remnantAgeMyr = (ageGyr - msLife) * 1000;
+    const remnantClass = remnantFor(initialMassSolar, metallicity);
 
+    if (remnantClass === "white-dwarf") {
+      // Kalirai et al. (2008), ApJ 676, 594,
+      // https://doi.org/10.1086/527028; extrapolated modestly at the
+      // low-mass end because the empirical calibration is limited in range.
+      const massSolar = Math.max(0.48, Math.min(1.35, 0.109 * initialMassSolar + 0.394));
+      const radiusSolar = whiteDwarfRadiusSolar(massSolar);
+      const radiusKm = radiusSolar * SOLAR_RADIUS_M / 1000;
+      // A deliberately simple cooling curve; detailed cooling depends on
+      // composition, envelope mass, and crystallization.
+      const tempK = Math.max(3000, 100_000 * Math.pow(1 + remnantAgeMyr / 0.001, -0.23));
+      const lumSolar = radiusSolar ** 2 * (tempK / SUN_TEFF_K) ** 4;
+      return {
+        objectClass: "white-dwarf",
+        massSolar,
+        radiusSolar,
+        lumSolar,
+        tempK,
+        spectral: "D",
+        color: colorForTemperature(tempK),
+        luminosityClass: "D",
+        surfaceGravity: surfaceGravityCgs(massSolar, radiusSolar),
+        initialMassSolar,
+        metallicity,
+        evolutionStage: "white-dwarf",
+        remnantAgeMyr,
+        radiusKm,
+      };
+    }
+
+    if (remnantClass === "neutron-star") {
+      const highFieldBirth = randFloat(seed, 41) < 0.1;
+      const magneticFieldG = highFieldBirth
+        ? 10 ** (14 + randFloat(seed, 42))
+        : 10 ** (11 + 2 * randFloat(seed, 42));
+      const birthPeriodSec = highFieldBirth
+        ? randRange(seed, 43, 1.5, 8)
+        : randRange(seed, 43, 0.01, 0.15);
+      const ageSeconds = remnantAgeMyr * 1_000_000 * 31_557_600;
+      // Integrated canonical dipole spin-down (B = 3.2e19 sqrt(P Pdot));
+      // assumes constant field and omits inclination and magnetospheric torque.
+      const periodSec = Math.sqrt(
+        birthPeriodSec ** 2 +
+        2 * (magneticFieldG / 3.2e19) ** 2 * ageSeconds,
+      );
+      const objectClass = classifyNeutronStar(remnantAgeMyr, magneticFieldG);
+      // Canonical neutron-star values; radius is consistent with current
+      // equation-of-state constraints (https://www.osti.gov/biblio/22130870).
+      const massSolar = 1.4;
+      const radiusKm = 12;
+      const radiusSolar = radiusKm * 1000 / SOLAR_RADIUS_M;
+      const tempK = 1_000_000 * Math.pow(1 + remnantAgeMyr / 0.01, -0.2);
+      const lumSolar = radiusSolar ** 2 * (tempK / SUN_TEFF_K) ** 4;
+      return {
+        objectClass,
+        massSolar,
+        radiusSolar,
+        lumSolar,
+        tempK,
+        spectral: "NS",
+        color: objectClass === "magnetar" ? "#ff8c69" : "#b9d7ff",
+        luminosityClass: "NS",
+        surfaceGravity: surfaceGravityCgs(massSolar, radiusSolar),
+        initialMassSolar,
+        metallicity,
+        evolutionStage: objectClass === "neutron-star" ? "neutron-star" : `active-${objectClass}`,
+        remnantAgeMyr,
+        radiusKm,
+        spinHz: 1 / periodSec,
+        magneticFieldG,
+      };
+    }
+
+    // Stellar black-hole masses vary strongly with winds, fallback, and
+    // metallicity. This bounded one-third-progenitor estimate is illustrative,
+    // not a remnant-mass prediction (NASA: stellar-mass BHs span a few to dozens
+    // of solar masses; https://science.nasa.gov/universe/what-are-black-holes/).
+    const massSolar = Math.max(5, Math.min(30, Math.round(initialMassSolar / 3)));
+    const radiusKm = 2.953 * massSolar;
+    const radiusSolar = radiusKm * 1000 / SOLAR_RADIUS_M;
+    return {
+      objectClass: "stellar-black-hole",
+      massSolar,
+      radiusSolar,
+      lumSolar: 0,
+      color: "#05060a",
+      luminosityClass: "BH",
+      surfaceGravity: surfaceGravityCgs(massSolar, radiusSolar),
+      initialMassSolar,
+      metallicity,
+      evolutionStage: "black-hole",
+      remnantAgeMyr,
+      radiusKm,
+    };
+  }
+
+  const appearance = starAppearanceProperties(seed, metallicity, ageGyr, initialMassSolar);
   return {
     ...appearance,
+    objectClass: "main-sequence",
     surfaceGravity: surfaceGravityCgs(appearance.massSolar, appearance.radiusSolar),
+    initialMassSolar,
+    metallicity,
+    evolutionStage: initialMassSolar >= 0.8 && ageGyr / Math.max(1e-4, msLife) > 0.85
+      ? "post-main-sequence"
+      : "main-sequence",
   };
 }
 
@@ -183,12 +358,47 @@ export function sampleStarAppearance(
   seed: number,
   metallicity: number,
   ageGyr: number,
-): Pick<ReturnType<typeof sampleStar>, "massSolar" | "color" | "luminosityClass"> {
-  const appearance = starAppearanceProperties(seed, metallicity, ageGyr);
+): Pick<StarSample, "massSolar" | "color" | "luminosityClass" | "objectClass"> {
+  const initialMassSolar = sampleInitialMass(seed);
+  const msLife = mainSequenceLifetimeGyr(initialMassSolar);
+  if (ageGyr > msLife) {
+    const remnantAgeMyr = (ageGyr - msLife) * 1000;
+    const remnantClass = remnantFor(initialMassSolar, metallicity);
+    if (remnantClass === "white-dwarf") {
+      const massSolar = Math.max(0.48, Math.min(1.35, 0.109 * initialMassSolar + 0.394));
+      const tempK = Math.max(3000, 100_000 * Math.pow(1 + remnantAgeMyr / 0.001, -0.23));
+      return {
+        massSolar,
+        color: colorForTemperature(tempK),
+        luminosityClass: "D",
+        objectClass: "white-dwarf",
+      };
+    }
+    if (remnantClass === "neutron-star") {
+      const magneticFieldG = randFloat(seed, 41) < 0.1
+        ? 10 ** (14 + randFloat(seed, 42))
+        : 10 ** (11 + 2 * randFloat(seed, 42));
+      const objectClass = classifyNeutronStar(remnantAgeMyr, magneticFieldG);
+      return {
+        massSolar: 1.4,
+        color: objectClass === "magnetar" ? "#ff8c69" : "#b9d7ff",
+        luminosityClass: "NS",
+        objectClass,
+      };
+    }
+    return {
+      massSolar: Math.max(5, Math.min(30, Math.round(initialMassSolar / 3))),
+      color: "#05060a",
+      luminosityClass: "BH",
+      objectClass: "stellar-black-hole",
+    };
+  }
+  const appearance = starAppearanceProperties(seed, metallicity, ageGyr, initialMassSolar);
   return {
     massSolar: appearance.massSolar,
     color: appearance.color,
     luminosityClass: appearance.luminosityClass,
+    objectClass: "main-sequence",
   };
 }
 
@@ -197,7 +407,7 @@ function starAppearanceProperties(
   metallicity: number,
   ageGyr: number,
   forcedMassSolar?: number,
-): Omit<ReturnType<typeof sampleStar>, "surfaceGravity"> {
+): Pick<StarSample, "massSolar" | "radiusSolar" | "lumSolar" | "tempK" | "spectral" | "color" | "luminosityClass"> {
   const massSolar = forcedMassSolar ?? sampleInitialMass(seed);
   const msLife = mainSequenceLifetimeGyr(massSolar);
   const ageFrac = ageGyr / Math.max(1e-4, msLife);

@@ -221,8 +221,12 @@ function conceptRow(label: string, kind: ConceptKind, value: string): InfoboxRow
 
 function worldConceptLinks(planet: SolidPlanet): ArticleLink[] {
   const links: Array<ArticleLink | null> = [
-    conceptLink("crust-regime", planet.geology.crustRegime),
-    conceptLink("tectonic-state", planet.geology.tectonics),
+    ...(planet.type.includes("Giant")
+      ? []
+      : [
+          conceptLink("crust-regime", planet.geology.crustRegime),
+          conceptLink("tectonic-state", planet.geology.tectonics),
+        ]),
     ...planet.cartography.biomes.map((biome) => conceptLink("biome-kind", biomeKindLabel(biome.kind))),
     ...planet.geology.rocks.map((rock) => conceptLink("rock-class", rock.class)),
     ...planet.geology.minerals.flatMap((mineral) => [
@@ -323,6 +327,7 @@ export function buildPlanetArticle(entity: ResolvedEntity): Article {
     };
   });
   const ecologyHeading = solid.hasBiosphere ? "Biosphere" : "Abiotic Conditions";
+  const fluidGiant = solid.type.includes("Giant");
   const ecologyParagraphs = solid.hasBiosphere
     ? [
         `The recorded biosphere is classified as ${solid.ecology.status} and includes ${solid.ecology.producers.length} primary producers.`,
@@ -332,7 +337,9 @@ export function buildPlanetArticle(entity: ResolvedEntity): Article {
       ]
     : [`No biosphere is recorded; the planet is classified as ${solid.ecology.status}.`];
   const geologyParagraphs = [
-    `${solid.geology.crustRegime} and ${solid.geology.tectonics} describe the planet's crust and tectonic state.`,
+    fluidGiant
+      ? `${solid.type} has no solid surface; its generated record describes a fluid envelope over a deep interior with ${solid.geology.tectonics.toLowerCase()}.`
+      : `${solid.geology.crustRegime} and ${solid.geology.tectonics} describe the planet's crust and tectonic state.`,
     solid.geology.rocks.length
       ? `Recorded rock formations: ${solid.geology.rocks.map((rock) => rock.name).join(", ")}.`
       : "No rock formations are catalogued.",
@@ -425,8 +432,8 @@ export function buildMoonArticle(entity: ResolvedEntity): Article {
   return makeArticle(
     entity,
     lead(entity, [
-      "{name} is a natural satellite of {planet} with a radius of {radius} km.",
-      "{name} orbits {planet}; its measured radius is {radius} km.",
+      "{name} is a natural satellite of {planet} with a catalogued radius of {radius} km.",
+      "{name} orbits {planet}; its catalogued radius is {radius} km.",
     ], facts),
     [
       { label: "Parent planet", value: planet.name, link: parent },
@@ -538,7 +545,11 @@ export function buildGeologyArticle(entity: ResolvedEntity): Article {
   const context = planetContext(entity);
   if (!context || context.planet.isBelt) throw new Error("Expected geology entity");
   const { system, planet } = context;
+  const fluidGiant = planet.type.includes("Giant");
   const parent = planetLink(entity.id, planet.name);
+  const crustConcept = fluidGiant ? null : conceptLink("crust-regime", geology.crustRegime);
+  const tectonicConcept = fluidGiant ? null : conceptLink("tectonic-state", geology.tectonics);
+  const sectionHeading = fluidGiant ? "Interior and Atmospheric Dynamics" : "Crust and Tectonics";
   const rocks = geology.rocks.map((rock, rockId) =>
     link({ ...worldAddress(entity.id), kind: "rock", rockId }, rock.name),
   );
@@ -547,27 +558,46 @@ export function buildGeologyArticle(entity: ResolvedEntity): Article {
   );
   return makeArticle(
     entity,
-    lead(entity, [
-      "The geology of {planet} includes a {crust} and {tectonics}.",
-      "{planet}'s geological record describes {crust} under {tectonics}.",
-    ], { planet: planet.name, crust: geology.crustRegime, tectonics: geology.tectonics }),
+    lead(entity, fluidGiant
+      ? [
+          "{planet} has no solid surface; this generated record describes a {interior} and {dynamics}.",
+          "The interior record for {planet} lists a {interior} with {dynamics}.",
+        ]
+      : [
+          "The geology of {planet} includes a {crust} and {tectonics}.",
+          "{planet}'s geological record describes {crust} under {tectonics}.",
+        ], {
+      planet: planet.name,
+      crust: geology.crustRegime,
+      tectonics: geology.tectonics,
+      interior: geology.crustRegime,
+      dynamics: geology.tectonics,
+    }),
     [
       { label: "Planet", value: planet.name, link: parent },
-      conceptRow("Crust regime", "crust-regime", geology.crustRegime),
-      conceptRow("Tectonic state", "tectonic-state", geology.tectonics),
+      fluidGiant
+        ? { label: "Interior regime", value: geology.crustRegime }
+        : conceptRow("Crust regime", "crust-regime", geology.crustRegime),
+      fluidGiant
+        ? { label: "Atmospheric dynamics", value: geology.tectonics }
+        : conceptRow("Tectonic state", "tectonic-state", geology.tectonics),
       { label: "Rock classes", value: String(geology.rocks.length) },
       { label: "Mineral species", value: String(geology.minerals.length) },
     ],
     [
       section("Overview", [
-        `${geology.crustRegime} is associated with ${geology.tectonics.toLowerCase()} on ${planet.name}.`,
+        fluidGiant
+          ? `${planet.name} has no solid surface; the generated record describes its interior and atmospheric dynamics.`
+          : `${geology.crustRegime} is associated with ${geology.tectonics.toLowerCase()} on ${planet.name}.`,
       ], [parent]),
-      section("Crust and Tectonics", [
-        `${planet.name} is classified with a ${geology.crustRegime} and a tectonic state of ${geology.tectonics}.`,
+      section(sectionHeading, [
+        fluidGiant
+          ? `${planet.name} has no solid crust. Its generated profile records ${geology.crustRegime.toLowerCase()} and ${geology.tectonics.toLowerCase()}.`
+          : `${planet.name} is classified with a ${geology.crustRegime} and a tectonic state of ${geology.tectonics}.`,
       ], [
         parent,
-        conceptLink("crust-regime", geology.crustRegime),
-        conceptLink("tectonic-state", geology.tectonics),
+        ...(crustConcept ? [crustConcept] : []),
+        ...(tectonicConcept ? [tectonicConcept] : []),
       ]),
       section("Rock Formations", [
         geology.rocks.length
@@ -641,7 +671,7 @@ export function buildMineralArticle(entity: ResolvedEntity): Article {
     entity,
     lead(entity, [
       "{name} is a mineral on {planet} with a {crystal} crystal system.",
-      "The mineral {name}, recorded on {planet}, has a {crystal} crystal structure.",
+      "{name} is recorded on {planet} in the {crystal} crystal system.",
     ], { name: mineral.vernacularName, planet: location.name, crystal: mineral.crystalSystem }),
     [
       { label: "Species", value: mineral.speciesName },

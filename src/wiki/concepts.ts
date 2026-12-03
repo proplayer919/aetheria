@@ -26,11 +26,11 @@ const VALUES_BY_KIND: Partial<Record<ConceptKind, readonly string[]>> = {
   luster: ["Metallic", "Sub-Metallic", "Vitreous", "Adamantine", "Pearly", "Resinous"],
   "cluster-type": ["Globular Cluster", "Open H-II Nebula Cluster"],
   "crust-regime": [
-    "Supercritical Metallic Hydrogen Core", "Silicate-Basaltic Crust", "Carbonaceous-Carbide Lithosphere",
+    "Silicate-Basaltic Crust", "Carbonaceous-Carbide Lithosphere",
     "Ferro-Sulfurous Mantle", "Cryo-Silicate Shell",
   ],
   "tectonic-state": [
-    "Deep Convective Dynamo", "Active Subduction & Plate Tectonics", "Stagnant-Lid Plume Volcanism",
+    "Active Subduction & Plate Tectonics", "Stagnant-Lid Plume Volcanism",
     "Tidally Flexed Faulting", "Geologically Quiescent",
   ],
   "ecology-status": [

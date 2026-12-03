@@ -10,14 +10,14 @@ export function generatePlanetGeology(
   hasLiquid: boolean,
   lang: AlienLanguage | null,
 ): Geology {
-  const crustRegimes =
-    planetType === "Gas Giant" || planetType === "Ice Giant"
-      ? ["Supercritical Metallic Hydrogen Core"]
-      : ["Silicate-Basaltic Crust", "Carbonaceous-Carbide Lithosphere", "Ferro-Sulfurous Mantle", "Cryo-Silicate Shell"];
+  const fluidGiant = planetType.includes("Giant");
+  const crustRegimes = fluidGiant
+    ? ["No solid surface; fluid envelope over a deep interior"]
+    : ["Silicate-Basaltic Crust", "Carbonaceous-Carbide Lithosphere", "Ferro-Sulfurous Mantle", "Cryo-Silicate Shell"];
   const crustRegime = pick(crustRegimes, pSeed, 40);
 
-  const tectonicStates = planetType.includes("Giant")
-    ? ["Deep Convective Dynamo"]
+  const tectonicStates = fluidGiant
+    ? ["Deep atmospheric convection"]
     : [
         "Active Subduction & Plate Tectonics",
         "Stagnant-Lid Plume Volcanism",
@@ -31,7 +31,7 @@ export function generatePlanetGeology(
     { class: "Metamorphic", desc: "High-pressure foliated gneiss along tectonic suture zones", concept: "deep" },
     { class: "Sedimentary", desc: "Stratified evaporite & fluvial sandstone basins", concept: "water" },
   ];
-  const activeRocks = hasLiquid ? rockTemplates : rockTemplates.slice(0, 2);
+  const activeRocks = fluidGiant ? [] : hasLiquid ? rockTemplates : rockTemplates.slice(0, 2);
   const rocks = activeRocks.map((rt, idx) => {
     const rSeed = hashSeed(pSeed, 410 + idx);
     const name = lang
@@ -45,11 +45,13 @@ export function generatePlanetGeology(
     };
   });
 
-  const drawnMinerals = mineralsForPlanet({
-    seed: pSeed,
-    metallicity,
-    planetType,
-  });
+  const drawnMinerals = fluidGiant
+    ? []
+    : mineralsForPlanet({
+        seed: pSeed,
+        metallicity,
+        planetType,
+      });
 
   const minerals: Mineral[] = drawnMinerals.map((entry, idx) => {
     const mSeed = hashSeed(pSeed, 460 + idx);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getSystemCatalog } from "../../galaxy/systemCatalog";
 import { parsePath } from "../ids";
 import { resolveEntity } from "../resolve";
 import {
@@ -64,6 +65,22 @@ describe("world articles", () => {
     expect(article.sections.some((section) => section.heading === "Biosphere")).toBe(false);
   });
 
+  it("describes giant-planet geology as interior and atmospheric records, not crust", () => {
+    const galaxy = entity("42077/g/0/0/0").galaxy;
+    if (!galaxy) throw new Error("expected a galaxy");
+    const catalog = getSystemCatalog(galaxy);
+    const giantSystem = catalog.sample(48, galaxy.meta.seed)
+      .map((systemId) => catalog.resolveSystem(systemId))
+      .find((system) => system?.planets.some((planet) => !planet.isBelt && planet.type.includes("Giant")));
+    const giant = giantSystem?.planets.find((planet) => !planet.isBelt && planet.type.includes("Giant"));
+    if (!giantSystem || !giant) throw new Error("expected a generated giant planet");
+
+    const article = buildGeologyArticle(entity(`42077/g/0/0/0/sys/${giantSystem.id}/pl/${giant.id}/geo`));
+    const section = article.sections.find((item) => item.heading === "Interior and Atmospheric Dynamics");
+    expect(article.infobox.some((row) => row.label === "Crust regime")).toBe(false);
+    expect(section?.paragraphs.join(" ")).toContain("no solid crust");
+  });
+
   it("adds deterministic, entity-specific historical context", () => {
     const first = buildPlanetArticle(entity("42077/g/0/0/0/sys/0/pl/0"));
     const second = buildPlanetArticle(entity("42077/g/0/0/0/sys/0/pl/1"));
@@ -103,6 +120,8 @@ describe("world articles", () => {
     const moonSection = system.sections.find((section) => section.heading === "Moons");
 
     expect(moonSection?.links.some((item) => item.path.endsWith("/moon/0"))).toBe(true);
+    expect(moonArticle.lead.join(" ")).toContain("catalogued radius");
+    expect(moonArticle.lead[0]).not.toContain("measured radius");
     expect(moonArticle.sections.some((section) => section.heading === "Geology")).toBe(true);
     expect(moonArticle.sections.some((section) => section.heading === "Planetary Interactions")).toBe(true);
   });
@@ -193,5 +212,8 @@ describe("world articles", () => {
 
     expect(article.infobox.find((row) => row.label === "Species")?.value).toBe(mineral.speciesName);
     expect(article.infobox.find((row) => row.label === "Formula")?.value).toBe(mineral.formula);
+    const prose = [...article.lead, ...article.sections.flatMap((section) => section.paragraphs)].join(" ");
+    expect(prose).toContain(`${mineral.crystalSystem} crystal system`);
+    expect(prose).not.toContain("crystal structure");
   });
 });
